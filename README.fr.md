@@ -49,6 +49,8 @@ Les distributions Windows x64 et Ubuntu 24.04 x64 utilisent CyInstaller 0.1.0 en
 
 ## Téléchargements
 
+Les paquets 0.3.5 corrigés proposent un dossier d’installation `CyMCPHub` et permettent de choisir une autre destination. Les binaires applicatifs et la version sont inchangés. Les installations existantes conservent leur emplacement ; consultez la [procédure de changement d’emplacement](Documentation/Documentation.html#/fr/desktop/install-location).
+
 - [Installateur Windows x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-win-x64-setup.exe)
 - [Portable Windows x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-win-x64-portable.zip)
 - [Installateur Linux x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-linux-x64-setup.run)

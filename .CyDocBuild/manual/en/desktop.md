@@ -4,7 +4,7 @@ title: Background service and data
 description: Keep the Hub available and locate its local annotations and Skills.
 section: Using CyMCPHub
 order: 3
-revision: 6
+revision: 7
 kind: guide
 parent: welcome
 previous: assistant#skills
@@ -30,7 +30,9 @@ The desktop window and stdio server share annotations and Skills in this directo
 
 ## Install or update CyMCPHub {#updates}
 
-On Windows x64, close the Hub and back up its data folder before a first migration. Run the offline CyInstaller setup for your account. Use the new suggested `CyMCPHub-CyInstaller` directory or another empty directory. A first setup cannot use a directory occupied by Inno Setup or a portable copy. Settings, annotations and skills stay in the [data folder](doc:desktop#data). Verify the new installation before removing the former one.
+The user installer proposes a folder named `CyMCPHub` under the existing per-user programs location. You can choose another folder if your account has permission to write there; Program Files is not required. Settings, annotations and Skills stay in the separate [data folder](doc:desktop#data).
+
+Before migrating from Inno Setup or another installer, back up the data folder outside the program directory and close the Hub, its background service and updater. If the destination is occupied, use the old installation's supported uninstaller, keeping configuration and data, then check that the destination is available before running the offline setup. Do not bypass an occupied directory by adding an installer suffix or deleting unidentified files. Disable the old sign-in startup entry and verify the new installation before enabling startup again.
 
 1. In a managed installation, use **Updates → Check for updates**. CyInstaller uses the configured channel. Automatic checks follow the engine’s interval.
 2. Select **Download update**. CyInstaller checks the configured public GitHub release over HTTPS and verifies SHA-256 integrity. Version 0.3.5 explicitly uses GitHub mode without an Ed25519 publisher signature.
@@ -40,7 +42,13 @@ On Ubuntu 24.04 x64, choose the `.run` setup for a user installation, or install
 
 Online updates require a complete release that can be downloaded without signing into GitHub. Install a portable copy or repair a missing engine with the offline setup. **Success:** the Hub relaunches with the expected installed version and your annotations and Skills remain available. If updates are unavailable, see [update troubleshooting](doc:troubleshooting#updates).
 
-The setup no longer enables sign-in startup by default. Set that preference in **Settings** after installing. When migrating from Inno Setup, disable the old copy's startup entry before retiring it, then enable startup in the new copy if desired.
+The setup does not enable sign-in startup by default. Set that preference in **Settings** after installing.
+
+### Keep or change an existing installation's location {#install-location}
+
+The corrected 0.3.5 packages keep the same application binaries and version. New installs propose `CyMCPHub`; changing the default does not move an existing installation, including one previously installed under `CyMCPHub-CyInstaller`. That installation can keep working and updating in its current location. The package correction alone is not a newer application version for the update checker.
+
+To move an installed copy, back up its data outside both program folders, close the Hub and its background service, and disable sign-in startup. Run that installation's normal uninstaller while retaining configuration and data. With its registration removed normally and the destination available, run the corrected setup with the same user/machine scope and choose the desired folder. Verify startup, settings, annotations and Skills, then enable sign-in startup again if desired. Do not rename an installed folder or edit receipts or registry entries. For a `.deb`, use APT for removal/reinstallation; its package-managed location is fixed. Portable copies use the separate [whole-folder move procedure](doc:desktop#portable).
 
 ## Use an autonomous portable copy {#portable}
 

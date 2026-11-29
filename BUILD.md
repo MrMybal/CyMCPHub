@@ -78,6 +78,16 @@ cmake --install build --component Hub --prefix stage
 
 Le workflow manuel [Native packages](https://github.com/MrMybal/CyMCPHub/blob/main/.github/workflows/native-packages.yml) construit et teste les trois paquets sur leurs systèmes respectifs. Le paquet macOS de ce workflow utilise une signature locale ad hoc.
 
+## Corriger seulement le paquetage / Packaging-only corrections
+
+Réutilisez le payload normal d’une release vérifiée pour corriger les métadonnées ou la documentation sans recompiler l’application. La version applicative, les exécutables et leurs dépendances sont conservés. Le moteur doit correspondre à l’OS courant ; utilisez le WSL existant pour Linux. Les rapports restent hors des livrables. / Reuse a verified release's normal payload for packaging or documentation corrections without recompiling. Application version, executables and runtime dependencies remain unchanged. Use the native engine on each OS, including existing WSL for Linux, and keep reports outside deliverables.
+
+```sh
+python packaging/release.py repack --from-release out/cyinstaller/v0.3.5 --engine /path/to/native/cyinstall --out out/repack/native --report build/repack/native-report.json
+```
+
+Régénérez d’abord le manuel, produisez les deux sorties natives, puis fusionnez-les avec la commande `merge` ci-dessus. Vérifiez les binaires réutilisés, les installateurs, les destinations par défaut/personnalisées et les sommes avant de remplacer les fichiers de la release existante. Le dossier final proposé est `CyMCPHub`, avec emplacement personnalisé autorisé. Une installation déjà présente garde son emplacement ; le [manuel](Documentation/Documentation.html#/fr/desktop/install-location) décrit la désinstallation/réinstallation avec conservation des données. / Regenerate the manual, create both native outputs and merge them as above. Verify reused binaries, installers, default/custom destinations and hashes before replacing the existing release assets. The suggested final folder is `CyMCPHub`, with custom destinations enabled. Existing installations keep their location; the [manual](Documentation/Documentation.html#/en/desktop/install-location) explains data-preserving uninstall/reinstall.
+
 ## Manuel / Manual
 
 Avec Node.js 22+, régénérez le lecteur après avoir modifié les sources de `.CyDocBuild`.

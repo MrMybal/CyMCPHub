@@ -3,6 +3,7 @@
 ## [0.3.5] - 2026-11-29
 <!-- cyinstaller: severity=recommended -->
 
+- Correct the 0.3.5 packaging default to the real `CyMCPHub` folder, retaining custom destinations and existing installation locations; reuse the validated application binaries without changing their version.
 - Ship Windows x64 and Ubuntu 24.04 x64 installers and complete autonomous portable archives.
 - Use CyInstaller GitHub mode explicitly: HTTPS and SHA-256, without a publisher signing key.
 - Keep each portable copy’s data, service credentials and updater independent after folder moves.

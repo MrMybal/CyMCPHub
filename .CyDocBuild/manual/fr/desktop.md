@@ -4,8 +4,8 @@ title: Arrière-plan et données
 description: Garder le Hub accessible et retrouver les annotations et Skills.
 section: Utiliser CyMCPHub
 order: 3
-revision: 6
-sourceRevision: 6
+revision: 7
+sourceRevision: 7
 kind: guide
 parent: welcome
 previous: assistant#skills
@@ -31,7 +31,9 @@ La fenêtre et le serveur stdio partagent les annotations et les Skills de ce do
 
 ## Installer ou mettre à jour CyMCPHub {#updates}
 
-Sous Windows x64, fermez le Hub et sauvegardez son dossier de données avant une première migration. Lancez le setup hors ligne CyInstaller pour votre compte. Utilisez le nouveau dossier proposé, `CyMCPHub-CyInstaller`, ou un autre dossier vide. CyInstaller refuse un premier setup dans le dossier encore occupé par Inno Setup ou une copie portable. Les réglages, les annotations et les skills restent dans le [dossier de données](doc:desktop#data). Vérifiez la nouvelle installation avant de retirer l’ancienne.
+L’installateur personnel propose un dossier nommé `CyMCPHub` sous l’emplacement des programmes déjà prévu pour votre compte. Vous pouvez choisir un autre dossier si votre compte dispose des droits d’écriture nécessaires ; Program Files n’est pas imposé. Les réglages, annotations et Skills restent dans le [dossier de données](doc:desktop#data) séparé.
+
+Avant une migration depuis Inno Setup ou un autre installateur, sauvegardez les données hors du dossier du programme et fermez le Hub, son service d’arrière-plan et son updater. Si la destination est occupée, utilisez le désinstalleur pris en charge par l’ancienne installation en conservant la configuration et les données, puis vérifiez que la cible est disponible avant de lancer le setup hors ligne. Ne contournez pas un dossier occupé en ajoutant un suffixe d’installateur ou en supprimant des fichiers non identifiés. Désactivez l’ancien démarrage à l’ouverture de session et vérifiez la nouvelle installation avant de le réactiver.
 
 1. Dans une installation gérée, ouvrez **Mises à jour → Rechercher une mise à jour**. CyInstaller consulte le canal configuré. La recherche automatique suit l’intervalle du moteur.
 2. Choisissez **Télécharger la mise à jour**. CyInstaller consulte la release du dépôt GitHub public configuré via HTTPS et vérifie l’intégrité SHA-256. La version 0.3.5 utilise explicitement le mode GitHub, sans signature d’éditeur Ed25519.
@@ -41,7 +43,13 @@ Sous Ubuntu 24.04 x64, choisissez le setup `.run` pour une installation personne
 
 Les mises à jour en ligne nécessitent une release complète et accessible sans connexion GitHub. Installez une copie portable ou réparez un moteur manquant avec le setup hors ligne. **Réussite :** le Hub redémarre avec la version installée attendue et vos annotations et Skills restent accessibles. Si les mises à jour sont indisponibles, consultez [le dépannage des mises à jour](doc:troubleshooting#updates).
 
-Le setup n’active plus le démarrage à l’ouverture de session par défaut. Réglez cette préférence dans **Réglages** après installation. Pour migrer depuis Inno Setup, désactivez le démarrage de l’ancienne copie avant de la retirer, puis activez celui de la nouvelle copie si souhaité.
+Le setup n’active pas le démarrage à l’ouverture de session par défaut. Réglez cette préférence dans **Réglages** après installation.
+
+### Conserver ou changer l’emplacement d’une installation {#install-location}
+
+Les paquets 0.3.5 corrigés conservent les mêmes binaires applicatifs et la même version. Une nouvelle installation propose `CyMCPHub` ; changer cette valeur par défaut ne déplace aucune installation existante, y compris celle installée dans `CyMCPHub-CyInstaller`. Elle peut continuer à fonctionner et à se mettre à jour dans son emplacement actuel. La seule correction du paquetage ne constitue pas une nouvelle version applicative pour la recherche de mises à jour.
+
+Pour déplacer une copie installée, sauvegardez ses données hors des deux dossiers du programme, fermez le Hub et son service d’arrière-plan, puis désactivez le démarrage à l’ouverture de session. Utilisez son désinstalleur normal en conservant la configuration et les données. Une fois son enregistrement retiré normalement et la destination disponible, lancez le setup corrigé avec le même périmètre personnel/machine et choisissez le dossier souhaité. Vérifiez le démarrage, les réglages, les annotations et les Skills, puis réactivez le démarrage à l’ouverture de session si souhaité. Ne renommez pas un dossier installé et ne modifiez pas les reçus ou le registre. Pour un `.deb`, utilisez APT pour retirer/réinstaller le paquet ; son emplacement est fixé par le paquet. Les copies portables suivent la [procédure distincte de déplacement du dossier complet](doc:desktop#portable).
 
 ## Utiliser une copie portable autonome {#portable}
 

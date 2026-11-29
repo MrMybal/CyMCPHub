@@ -4,9 +4,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import stat
 import subprocess
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / '.cyinstaller'
@@ -114,6 +117,74 @@ def merge(args):
                     raise ValueError('Invalid combined asset: ' + str(file))
     sums(output)
 
+
+def repack(args):
+    """Regenerate packages from a verified release payload without compiling."""
+    source, engine, output = args.from_release.resolve(), args.engine.resolve(), args.out.resolve()
+    platform = 'win-x64' if os.name == 'nt' else 'linux-x64'
+    check_engine(engine, platform)
+    if output.exists():
+        raise ValueError('Release output must not exist: ' + str(output))
+    if args.report.resolve().is_relative_to(output):
+        raise ValueError('Keep the repackaging report outside the release.')
+    old = json.loads((source / 'update.json').read_text())
+    manifest = json.loads((CONFIG / 'cyinstaller.json').read_text())
+    old_manifest = json.loads((source / 'cyinstaller.json').read_text())
+    record = old['manifest']
+    if digest(source / record['file']) != record['sha256'] or (source / record['file']).stat().st_size != record['size']:
+        raise ValueError('The original manifest failed verification.')
+    version = re.search(r'^project\(CyMCPHub VERSION (\S+) ', (ROOT / 'CMakeLists.txt').read_text(), re.M).group(1)
+    if old['version'] != version or old['app_id'] != manifest['app']['id']:
+        raise ValueError('Repackaging must preserve the current application version and identity.')
+    if old['signing'] != {'mode': 'github'} or manifest['signing'] != old_manifest['signing'] or manifest['source'] != old_manifest['source']:
+        raise ValueError('Repackaging must preserve the existing GitHub trust policy.')
+    for key in ('app', 'paths', 'portable', 'platforms'):
+        if manifest[key] != old_manifest[key]:
+            raise ValueError('Repackaging must preserve application identity, layout and data: ' + key)
+    asset = old['assets'][platform]['payload']
+    payload = source / asset['file']
+    if payload.stat().st_size != asset['size'] or digest(payload) != asset['sha256']:
+        raise ValueError('The original application payload failed verification.')
+    refreshed = {'BUILD.md', 'CHANGELOG.md', 'README.md', 'README.fr.md'}
+    with tempfile.TemporaryDirectory(prefix='cymcphub-repack-') as temporary:
+        work = Path(temporary)
+        stage, metadata = work / 'app', work / 'metadata'
+        stage.mkdir()
+        metadata.mkdir()
+        with zipfile.ZipFile(payload) as archive:
+            for item in archive.infolist():
+                target = (stage / item.filename).resolve()
+                if not target.is_relative_to(stage.resolve()) or stat.S_ISLNK(item.external_attr >> 16):
+                    raise ValueError('Unsafe payload member: ' + item.filename)
+                archive.extract(item, stage)
+                if os.name != 'nt' and not item.is_dir():
+                    target.chmod((item.external_attr >> 16) & 0o777 or 0o644)
+        if (stage / '_cyinstall').exists():
+            raise ValueError('Use the normal application payload, not a managed portable.')
+        retained = {str(p.relative_to(stage)).replace('\\', '/'): digest(p) for p in stage.rglob('*')
+                    if p.is_file() and p.name not in refreshed and not p.is_relative_to(stage / 'Documentation')}
+        for name in refreshed:
+            shutil.copy2(ROOT / name, stage / name)
+        shutil.rmtree(stage / 'Documentation')
+        shutil.copytree(ROOT / 'Documentation', stage / 'Documentation')
+        for name, expected in retained.items():
+            if digest(stage / name) != expected:
+                raise ValueError('A previously validated application file changed: ' + name)
+        shutil.copy2(CONFIG / 'cyinstaller.json', metadata / 'cyinstaller.json')
+        shutil.copy2(stage / 'LICENSE', metadata / 'LICENSE')
+        shutil.copytree(stage / 'assets', metadata / 'assets')
+        native_output = output if os.name == 'nt' else work / 'release'
+        run(engine, 'manifest', 'validate', metadata / 'cyinstaller.json')
+        run(engine, 'release', '--manifest', metadata / 'cyinstaller.json', '--changelog', ROOT / 'CHANGELOG.md',
+            '--version', version, '--app-dir', stage, '--platform', platform, '--out', native_output, '--no-websetup')
+        if native_output != output:
+            shutil.copytree(native_output, output)
+    sums(output)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps({'version': version, 'platform': platform, 'application_recompiled': False,
+                                     'original_payload_sha256': asset['sha256'], 'reused_files_sha256': retained}, indent=2) + '\n', encoding='utf-8')
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 commands = parser.add_subparsers(dest='command', required=True)
 native = commands.add_parser('build')
@@ -128,6 +199,12 @@ combined.add_argument('--engine', required=True, type=Path)
 combined.add_argument('--out', required=True, type=Path)
 combined.add_argument('inputs', nargs='+', type=Path)
 combined.set_defaults(handler=merge)
+repackaged = commands.add_parser('repack', help='Regenerate packaging from a verified release without compiling')
+repackaged.add_argument('--from-release', required=True, type=Path)
+repackaged.add_argument('--engine', required=True, type=Path)
+repackaged.add_argument('--out', required=True, type=Path)
+repackaged.add_argument('--report', required=True, type=Path)
+repackaged.set_defaults(handler=repack)
 if __name__ == '__main__':
     options = parser.parse_args()
     options.handler(options)
