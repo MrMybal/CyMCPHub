@@ -6,139 +6,150 @@
 #include "ui_kit.hpp"
 
 #include <cyui/Core.h>
-#ifdef _WIN32
-#include <shellapi.h>
-#else
-#include <SDL3/SDL.h>
-#endif
 
 namespace hub {
-namespace {
 using cyui::tr;
-using cyui::trLabel;
-namespace icon = cyui::icon;
-
-bool open_release(WindowHandle window, const std::string& url) {
-#ifdef _WIN32
-    const auto address = from_utf8(url).wstring();
-    return reinterpret_cast<INT_PTR>(ShellExecuteW(window, L"open", address.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
-#else
-    (void)window;
-    return SDL_OpenURL(url.c_str());
-#endif
-}
-
-template <class T>
-bool ready(std::future<T>& future) {
-    return future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-}
-} // namespace
 
 void register_update_translations() {
     cyui::registerTranslations("fr", {
-        {"Current version", "Version actuelle"}, {"Check for updates", "Rechercher une mise à jour"},
-        {"Checking GitHub…", "Vérification sur GitHub…"}, {"Downloading and verifying…", "Téléchargement et vérification…"},
-        {"CyMCPHub is up to date.", "CyMCPHub est à jour."}, {"Available version", "Version disponible"},
-        {"A new version is available.", "Une nouvelle version est disponible."},
-        {"View release", "Voir la release"}, {"Could not open GitHub.", "Impossible d’ouvrir GitHub."},
-        {"Download installer", "Télécharger l’installateur"}, {"Quit and install", "Quitter et installer"},
-        {"Could not launch the installer.", "Impossible de lancer l’installateur."},
-        {"This release has no compatible installer.", "Installateur compatible indisponible pour cette version."},
-        {"The installer is verified with its SHA-256 checksum before it runs.",
-         "L’installateur est vérifié avec son empreinte SHA-256 avant son lancement."},
-        {"Close", "Fermer"}
+        {"Check for updates", "Rechercher une mise à jour"},
+        {"Download update", "Télécharger la mise à jour"},
+        {"Quit and update", "Quitter et mettre à jour"},
+        {"CyInstaller is working…", "CyInstaller est en cours…"},
+        {"Installed version", "Version installée"}, {"Available version", "Version disponible"},
+        {"CyMCPHub is up to date.", "CyMCPHub est à jour."},
+        {"A verified update is ready to install.", "Une mise à jour vérifiée est prête à être installée."},
+        {"Install or repair CyMCPHub with the CyInstaller setup to enable updates.",
+         "Installez ou réparez CyMCPHub avec le setup CyInstaller pour activer les mises à jour."},
+        {"CyInstaller updates are unavailable on macOS.", "Les mises à jour CyInstaller sont indisponibles sur macOS."},
+        {"Updated from version", "Mise à jour depuis la version"},
+        {"Save your edits and finish the current operation before installing.",
+         "Enregistrez vos modifications et terminez l’opération en cours avant l’installation."},
+        {"CyMCPHub will close and restart after CyInstaller applies the update.",
+         "CyMCPHub se fermera puis redémarrera après l’installation par CyInstaller."},
+        {"Cached update information (offline).", "Informations de mise à jour en cache (hors ligne)."},
     });
+}
+
+UpdatePanel::UpdatePanel(std::string updated_from) : engine_(executable_path().parent_path()),
+    updated_from_(std::move(updated_from)) {
+    if (engine_.managed()) start(Request::startup, {"startup"});
 }
 
 UpdatePanel::~UpdatePanel() { cancellation_.cancel(); }
 
-void UpdatePanel::check() {
-    if (checking_.valid() || downloading_.valid()) return;
+void UpdatePanel::start(Request request, std::vector<std::string> arguments) {
+    if (pending_.valid()) return;
     error_.clear();
-    checked_ = false;
-    update_.reset();
-    downloaded_.clear();
-    cancellation_ = {};
-    checking_ = std::async(std::launch::async, [cancel = cancellation_] { return check_update(cancel); });
+    if (request == Request::manual || request == Request::automatic) {
+        latest_.clear();
+        status_.clear();
+        ready_ = false;
+    }
+    request_ = request;
+    if (request == Request::automatic) next_auto_ = cymcp::Clock::now() + std::chrono::hours(1);
+    auto cancel = cancellation_.child();
+    cancel.deadline = cymcp::Clock::now() + (request == Request::download ? std::chrono::minutes(15) : std::chrono::seconds(60));
+    pending_ = std::async(std::launch::async, [engine = engine_, cancel, arguments = std::move(arguments)] {
+        return engine.run(arguments, cancel);
+    });
 }
 
-void UpdatePanel::draw(WindowHandle window, bool& open) {
-    try {
-        if (ready(checking_)) {
-            checked_ = true;
-            update_ = checking_.get();
+void UpdatePanel::complete(const InstallerResult& result, const Options& options) {
+    switch (request_) {
+    case Request::startup:
+        if (result.code == 103) {
+            engine_.show_rollback(options);
+            exit_ = true;
+            return;
         }
-        if (ready(downloading_)) downloaded_ = downloading_.get();
-    } catch (const std::exception& error) {
-        error_ = cymcp::redact_error_message(error.what());
+        if (result.code == 0) { confirm_pending_ = true; return; }
+        break;
+    case Request::confirm:
+        if (result.code == 0) {
+            next_auto_ = cymcp::Clock::now();
+            return;
+        }
+        break;
+    case Request::automatic:
+    case Request::manual:
+        if (result.code == 0 || result.code == 100 || result.code == 102) {
+            latest_ = result.code == 0 ? std::string{} : result.event.value("latest_version", std::string{});
+            ready_ = result.code == 102 && !latest_.empty();
+            const auto state = result.event.value("status", std::string{});
+            status_ = result.event.value("offline", false) ? tr("Cached update information (offline).") :
+                state == "up_to_date" ? tr("CyMCPHub is up to date.") : std::string{};
+            return;
+        }
+        break;
+    case Request::download:
+        if (result.code == 102 && result.event.value("version", std::string{}) == latest_) {
+            ready_ = true;
+            return;
+        }
+        break;
     }
-    if (open && !was_open_ && !checked_) check();
-    was_open_ = open;
+    error_ = cymcp::redact_error_message(result.event.value("message", "CyInstaller error " + std::to_string(result.code)));
+}
 
+bool UpdatePanel::tick(bool initialized, const Options& options) {
+    using namespace std::chrono_literals;
+    if (pending_.valid() && pending_.wait_for(0s) == std::future_status::ready) {
+        try { complete(pending_.get(), options); }
+        catch (const std::exception& error) { error_ = cymcp::redact_error_message(error.what()); }
+    }
+    if (confirm_pending_ && initialized) {
+        confirm_pending_ = false;
+        start(Request::confirm, {"confirm"});
+    }
+    if (!exit_ && !pending_.valid() && cymcp::Clock::now() >= next_auto_)
+        start(Request::automatic, {"check", "--auto"});
+    return !exit_;
+}
+
+void UpdatePanel::draw(bool& open, const Options& options, bool can_exit) {
+    if (!open) return;
     const auto title = tr("Updates") + "###updates";
-    if (!cyui::beginModal(title.c_str(), &open, 480)) return;
-    const bool busy = checking_.valid() || downloading_.valid();
-    if (cyui::beginProperties("##update-versions", 150)) {
-        cyui::property(tr("Current version").c_str());
-        ImGui::TextUnformatted(CYMCP_HUB_VERSION);
-        if (update_) {
-            cyui::property(tr("Available version").c_str());
-            cyui::textColoured(cyui::toneColour(cyui::Tone::success), "%s", update_->version.c_str());
-        }
-        cyui::endProperties();
-    }
-    cyui::space(4);
-    if (checking_.valid() || downloading_.valid()) {
-        cyui::spinner("##update-busy", ImGui::GetFontSize() * 0.36f);
-        ImGui::SameLine();
-        cyui::textDim("%s", tr(checking_.valid() ? "Checking GitHub…" : "Downloading and verifying…").c_str());
-    } else if (checked_ && !update_ && error_.empty()) {
-        cyui::callout(cyui::Tone::success, tr("CyMCPHub is up to date.").c_str());
-    } else if (update_) {
-        cyui::callout(cyui::Tone::info, tr("A new version is available.").c_str());
-    }
-    if (!error_.empty()) cyui::callout(cyui::Tone::error, error_.c_str());
-#ifdef _WIN32
-    if (update_ && update_->installer) kit::wrapped_dim(tr("The installer is verified with its SHA-256 checksum before it runs."));
-    else if (update_) kit::wrapped_dim(tr("This release has no compatible installer."));
-#endif
-    cyui::space(8);
+    if (!cyui::beginModal(title.c_str(), &open, 520)) return;
 
-    {
-        const cyui::ScopedDisabled disabled(busy);
-        if (cyui::button(kit::with_icon(icon::refresh, trLabel("Check for updates")).c_str())) check();
-    }
-    if (update_) {
-        ImGui::SameLine();
-        if (cyui::button(kit::with_icon(icon::globe, trLabel("View release")).c_str()) && !open_release(window, update_->release_url))
-            error_ = tr("Could not open GitHub.");
-#ifdef _WIN32
-        if (update_->installer) {
+    cyui::textDim("%s %s", tr("Installed version").c_str(), CYMCP_HUB_VERSION);
+    if (!updated_from_.empty()) cyui::textDim("%s %s", tr("Updated from version").c_str(), updated_from_.c_str());
+    if (!latest_.empty()) ImGui::Text("%s %s", tr("Available version").c_str(), latest_.c_str());
+
+    if (!engine_.managed()) {
+#ifdef __APPLE__
+        const auto guidance = tr("CyInstaller updates are unavailable on macOS.");
+#else
+        const auto guidance = tr("Install or repair CyMCPHub with the CyInstaller setup to enable updates.");
+#endif
+        cyui::callout(cyui::Tone::info, guidance.c_str());
+    } else {
+        if (!status_.empty()) cyui::callout(cyui::Tone::info, status_.c_str());
+        if (!error_.empty()) cyui::callout(cyui::Tone::error, error_.c_str());
+        if (pending_.valid()) {
+            cyui::spinner("##update-busy", ImGui::GetFontSize() * 0.36f);
             ImGui::SameLine();
-            const cyui::ScopedDisabled disabled(busy);
-            if (downloaded_.empty()) {
-                if (cyui::primaryButton(kit::with_icon(icon::download, trLabel("Download installer")).c_str())) {
-                    error_.clear();
-                    cancellation_ = {};
-                    downloading_ = std::async(std::launch::async, [installer = *update_->installer, cancel = cancellation_] {
-                        return download_installer(installer, cancel);
-                    });
-                }
-            } else if (cyui::primaryButton(kit::with_icon(icon::power, trLabel("Quit and install")).c_str())) {
-                error_.clear();
+            cyui::textDim("%s", tr("CyInstaller is working…").c_str());
+        }
+        const cyui::ScopedDisabled disabled(pending_.valid() || confirm_pending_);
+        if (cyui::button(tr("Check for updates").c_str())) start(Request::manual, {"check"});
+        if (!latest_.empty() && !ready_) {
+            ImGui::SameLine();
+            if (cyui::primaryButton(tr("Download update").c_str()))
+                start(Request::download, {"update", "--download-only", "--version", latest_});
+        }
+        if (ready_) {
+            cyui::callout(cyui::Tone::success, tr("A verified update is ready to install.").c_str());
+            kit::wrapped_dim(tr("CyMCPHub will close and restart after CyInstaller applies the update."));
+            if (!can_exit) kit::wrapped_dim(tr("Save your edits and finish the current operation before installing."));
+            const cyui::ScopedDisabled closing_disabled(!can_exit);
+            if (cyui::primaryButton(tr("Quit and update").c_str())) {
                 try {
-                    verify_installer(downloaded_, *update_->installer);
-                    if (reinterpret_cast<INT_PTR>(ShellExecuteW(window, L"open", downloaded_.c_str(),
-                            nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
-                        throw std::runtime_error(tr("Could not launch the installer."));
-                    PostQuitMessage(0);
-                } catch (const std::exception& error) {
-                    error_ = cymcp::redact_error_message(error.what());
-                    downloaded_.clear();
-                }
+                    engine_.apply(latest_, options);
+                    exit_ = true;
+                } catch (const std::exception& error) { error_ = cymcp::redact_error_message(error.what()); }
             }
         }
-#endif
     }
     cyui::endModal();
 }

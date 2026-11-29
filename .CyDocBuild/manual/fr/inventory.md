@@ -4,9 +4,12 @@ title: Explorer l’inventaire
 description: Trouver les connecteurs locaux, consulter leurs outils et analyser les logiciels.
 section: Utiliser CyMCPHub
 order: 1
-revision: 1
-sourceRevision: 1
+revision: 2
+sourceRevision: 2
+kind: guide
 parent: welcome
+previous: welcome#start
+next: mcp#connect
 ---
 
 ## Serveurs et connecteurs {#connectors}
@@ -19,8 +22,16 @@ Le Hub lit les réglages courants de Codex, Claude Desktop, Claude Code, VS Code
 
 ## Appeler les outils et lire les ressources {#actions}
 
-Dans **Outils**, chargez la liste du connecteur sélectionné et choisissez une action. Consultez son schéma, saisissez ses arguments JSON et exécutez-la. **Ressources** permet de lister et lire les URI. Une connexion stdio lance un processus dédié. **Déconnecter** ferme la session sélectionnée. Le **Journal** indique les opérations, les statuts HTTP et les diagnostics de l’assistant. Copiez-le en JSON Lines pour partager un diagnostic.
+**Objectif :** exécuter une action choisie sur un connecteur précis. Commencez par [retrouver sa connexion](doc:welcome#start) et démarrez le serveur cible s’il utilise HTTP.
+
+```steps
+{"items":[{"title":"Charger les schémas","body":"Ouvrez **Outils** sur le connecteur sélectionné et chargez sa liste. Choisissez une action, puis lisez sa description et son schéma d’entrée.","result":"Vous connaissez l’action exacte et les champs JSON requis. Une connexion stdio lance un processus dédié.","troubleshooting":"Si la liste ne se charge pas, vérifiez [le transport et les identifiants](doc:troubleshooting#tools)."},{"title":"Exécuter l’action choisie","body":"Saisissez un objet JSON avec les champs et les types exigés par le schéma, puis exécutez l’action.","result":"La réponse apparaît. Vérifiez son contenu et les éventuelles erreurs de l’outil avant de considérer l’action comme réussie.","troubleshooting":"Pour des arguments invalides, comparez le JSON au schéma. Pour une erreur de connexion, ouvrez **Journal**."},{"title":"Lire une ressource ou fermer la session","body":"Utilisez **Ressources** pour lister et lire une URI disponible. Choisissez **Déconnecter** pour fermer la session de ce connecteur.","result":"Le contenu de la ressource s’affiche ou la session sélectionnée se ferme. La déconnexion arrête le processus stdio lancé pour cette session."}]}
+```
+
+Le **Journal** indique les opérations, les statuts HTTP et les diagnostics de l’assistant. Copiez-le en JSON Lines pour partager un diagnostic ; relisez-le d’abord pour retirer les informations que vous ne souhaitez pas divulguer. Un client MCP séparé possède son [propre journal de processus](doc:troubleshooting#tools).
 
 ## Rechercher des SDK et des CLI {#software}
 
 Dans **SDK** ou **CLI**, choisissez un dossier ou un fichier. Le Hub recherche des références de compilation CyMCPSDK, des noms de bibliothèques, des marqueurs binaires et des noms de CLI connues. Il lit les fichiers sans les exécuter. L’inventaire CLI peut inclure les exécutables trouvés dans le `PATH`. Chaque résultat affiche son chemin et les indices de détection.
+
+**Réussite :** le résultat indique un chemin et un indice de détection. Un marqueur révèle la présence d’un composant sans prouver qu’il est configuré ou en cours d’exécution. Pour réutiliser les fichiers `SKILL.md` découverts, poursuivez avec [la collecte des Skills](doc:assistant#skills).

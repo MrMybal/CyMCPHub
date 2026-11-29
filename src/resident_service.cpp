@@ -3,6 +3,7 @@
 
 #include "resident_service.hpp"
 #include "platform.hpp"
+#include <fstream>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -19,18 +20,42 @@ namespace {
 constexpr wchar_t registry_path[] = L"Software\\CyberAlien\\CyMCPHub";
 
 std::string read_token() {
+    std::vector<BYTE> bytes;
+    const auto portable = portable_data_path();
+    if (!portable.empty()) {
+        const auto path = portable / "mcp-service" / "token.dpapi";
+        std::error_code error;
+        const auto size = fs::file_size(path, error);
+        if (error || !size || size > 8192) return {};
+        std::ifstream file(path, std::ios::binary);
+        bytes.resize(static_cast<std::size_t>(size));
+        if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) return {};
+    } else {
     DWORD size = 0;
     if (RegGetValueW(HKEY_CURRENT_USER, registry_path, L"McpToken", RRF_RT_REG_BINARY, nullptr, nullptr, &size) != ERROR_SUCCESS ||
         !size || size > 8192) return {};
-    std::vector<BYTE> bytes(size);
+    bytes.resize(size);
     if (RegGetValueW(HKEY_CURRENT_USER, registry_path, L"McpToken", RRF_RT_REG_BINARY, nullptr, bytes.data(), &size) != ERROR_SUCCESS) return {};
-    DATA_BLOB encrypted{size, bytes.data()}, plain{};
+    }
+    DATA_BLOB encrypted{static_cast<DWORD>(bytes.size()), bytes.data()}, plain{};
     if (!CryptUnprotectData(&encrypted, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &plain)) return {};
     const std::unique_ptr<void, decltype(&LocalFree)> buffer(plain.pbData, LocalFree);
     return std::string(reinterpret_cast<const char*>(plain.pbData), plain.cbData);
 }
 
 void save_token(std::string& token) {
+    if (const auto portable = portable_data_path(); !portable.empty()) {
+        const auto directory = portable / "mcp-service";
+        fs::create_directories(directory);
+        DATA_BLOB plain{static_cast<DWORD>(token.size()), reinterpret_cast<BYTE*>(token.data())}, encrypted{};
+        if (!CryptProtectData(&plain, L"CyMCPHub portable MCP", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &encrypted))
+            throw std::runtime_error("Cannot protect portable MCP credential");
+        const std::unique_ptr<void, decltype(&LocalFree)> buffer(encrypted.pbData, LocalFree);
+        auto file = cymcp::open_private_output_file(directory / "token.dpapi");
+        if (std::fwrite(encrypted.pbData, 1, encrypted.cbData, file.get()) != encrypted.cbData || std::fflush(file.get()) != 0)
+            throw std::runtime_error("Cannot save portable MCP credential");
+        return;
+    }
     HKEY key = nullptr;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, registry_path, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS)
         throw std::runtime_error("Cannot create MCP service settings");
@@ -69,15 +94,24 @@ void save_token(std::string& token) {
 } // namespace
 
 HubHttpServer::HubHttpServer(Options options, std::shared_ptr<Journal> journal, const std::string& token,
-                             bool require_token)
-    : tools_(make_hub_registry(std::move(options), std::move(journal))), mcp_(*tools_, "CyMCPHub") {
+                             cymcp::LocalAccessSettings access)
+    : tools_(make_hub_registry(std::move(options), std::move(journal), access.control_operations)),
+      mcp_(*tools_, "CyMCPHub") {
     const auto dispatch = [this](const Json& request, const cymcp::CallContext& context) {
         return mcp_.handle(request, context);
     };
-    if (require_token)
-        http_ = std::make_unique<cymcp::LocalHttpServer>(token, dispatch);
-    else
-        http_ = std::make_unique<cymcp::LocalHttpServer>(cymcp::LocalHttpServer::UnauthenticatedLoopback{}, dispatch);
+    cymcp::LocalMcpEndpoint endpoint;
+    endpoint.name = "CyMCPHub";
+    endpoint.version = cymcp::version;
+    endpoint.requires_token = [access] { return access.require_token; };
+    endpoint.handler = [dispatch, access](const Json& request, const cymcp::CallContext& context) {
+        if (!access.control_operations) return dispatch(request, context);
+        auto scoped = context;
+        scoped.principal = controlled_mcp_principal;
+        return dispatch(request, scoped);
+    };
+    http_ = std::make_unique<cymcp::LocalHttpServer>(token, dispatch, 4, cymcp::provider_message_limit,
+                                                    std::move(endpoint));
 }
 
 HubHttpServer::~HubHttpServer() {
@@ -88,15 +122,12 @@ HubHttpServer::~HubHttpServer() {
 int HubHttpServer::start(int port) { return http_->start(port); }
 
 void ResidentService::start(const Options& options, const McpServiceSettings& settings) {
-    std::string token;
-    if (settings.require_token) {
-        token = read_token();
-        if (token.size() < 32) {
-            token = cymcp::random_token();
-            save_token(token);
-        }
+    auto token = read_token();
+    if (token.size() < 32) {
+        token = cymcp::random_token();
+        save_token(token);
     }
-    auto server = std::make_unique<HubHttpServer>(options, journal_, token, settings.require_token);
+    auto server = std::make_unique<HubHttpServer>(options, journal_, token, settings.access());
     const auto port = server->start(settings.port);
     token_ = std::move(token);
     options_ = options;
@@ -128,14 +159,14 @@ void ResidentService::set_running(bool enabled, const Options& options, const Mc
 void ResidentService::sync_options(const Options& options, const McpServiceSettings& settings) {
     if (!running() || (options.workspace == options_.workspace && options.extra_config == options_.extra_config &&
                        options.scan_ports == options_.scan_ports && settings.port == settings_.port &&
-                       settings.require_token == settings_.require_token)) return;
+                       settings.profile == settings_.profile)) return;
     stop();
     set_running(true, options, settings);
 }
 
 Json ResidentService::configuration() const {
     Json connector = {{"type", "http"}, {"url", mcp_service_url(settings_.port)}};
-    if (settings_.require_token && !token_.empty()) connector["headers"] = {{"Authorization", "Bearer " + token_}};
+    if (settings_.access().require_token && !token_.empty()) connector["headers"] = {{"Authorization", "Bearer " + token_}};
     return {{"mcpServers", {{"cymcphub", std::move(connector)}}}};
 }
 } // namespace hub

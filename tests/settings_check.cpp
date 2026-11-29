@@ -35,7 +35,7 @@ int main() {
         const hub::AppSettings defaults;
         auto settings = read(directory, R"({"refresh_seconds":30,"scan_ports":false,"mcp":{"port":9000,"require_token":false,"start_on_launch":true}})");
         expect(settings.refresh_seconds == 30 && !settings.scan_ports, "valid fields are read");
-        expect(settings.service.port == 9000 && !settings.service.require_token && settings.service.start_on_launch, "service fields are read");
+        expect(settings.service.port == 9000 && settings.service.profile == cymcp::LocalAccessProfile::free && settings.service.start_on_launch, "service fields are read");
 
         settings = read(directory, R"({"refresh_seconds":45,"scan_ports":false,"mcp":{"port":"8080","start_on_launch":true}})");
         expect(settings.refresh_seconds == defaults.refresh_seconds, "unknown interval falls back alone");
@@ -48,8 +48,19 @@ int main() {
         settings = read(directory, R"({"mcp":null,"scan_ports":1})");
         expect(settings.scan_ports == defaults.scan_ports && settings.service == defaults.service, "wrong types keep defaults");
 
-        hub::save_app_settings(settings);
-        expect(hub::read_app_settings() == settings, "saved settings read back");
+        expect(defaults.service.profile == cymcp::LocalAccessProfile::free, "new profiles default to Free");
+        settings = read(directory, R"({"mcp":{"require_token":true}})");
+        expect(settings.service.profile == cymcp::LocalAccessProfile::token_only, "legacy authenticated mode is retained");
+        settings = read(directory, R"({"mcp":{"require_token":true,"access_profile":"local_controlled"}})");
+        expect(settings.service.profile == cymcp::LocalAccessProfile::local_controlled, "saved profile wins over legacy flag");
+        settings = read(directory, R"({"mcp":{"require_token":true,"access_profile":"unknown"}})");
+        expect(settings.service.profile == cymcp::LocalAccessProfile::token_only, "unknown profiles retain legacy choice");
+
+        for (const auto& profile : hub::mcp_access_profiles) {
+            settings.service.profile = profile.value;
+            hub::save_app_settings(settings);
+            expect(hub::read_app_settings() == settings, "saved profile and settings read back");
+        }
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';
         ++failures;

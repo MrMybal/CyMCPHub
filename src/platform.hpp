@@ -22,6 +22,7 @@ fs::path environment_path(const char* name);
 fs::path home_path();
 fs::path client_config_path();
 fs::path data_path();
+fs::path portable_data_path(const fs::path& root = {});
 fs::path executable_path();
 bool same_path(const fs::path& left, const fs::path& right);
 bool path_is_link(const fs::path& path);

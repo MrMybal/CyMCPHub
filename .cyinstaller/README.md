@@ -1,0 +1,13 @@
+# CyMCPHub release integration
+
+Use the common `cyinstaller.json` for both Windows x64 and Linux x64. Preserve `com.cyberalien.cymcphub`. `engine-lock.json` records the official CyInstaller release archive and binary SHA-256 values; verify them before execution. `packaging/release.py` verifies the matching native engine and refuses rehearsal builds for distribution.
+
+The distribution explicitly uses `signing.mode: github`: public GitHub releases, HTTPS and SHA-256 integrity. Do not generate a key, pass `--key`, claim Ed25519/Authenticode signing, add signing Actions or bundle a GitHub token. Existing public releases through 0.3.3 used Inno Setup or legacy archives. The locally prepared 0.3.4 Ed25519 release and its public-key record in `legacy-ed25519.json` remain recovery references. Its adopted trust policy cannot be downgraded by an ordinary update; use the documented separate-directory migration with a data backup, never a receipt edit.
+
+Installed Windows data remains under `%LOCALAPPDATA%/CyMCPHub`; Linux keeps its XDG `cymcphub` directory. The common manifest includes the lowercase Linux locations as extra data/config categories. User startup is configured in the application rather than a Windows-only setup hook. Both Windows distributions bundle the redistributable CRT files. Linux .deb updates install a verified local GitHub asset through APT; no publisher APT repository is configured.
+
+Generated managed portables use their own `_cyinstall` and `UserData` directory. The application validates the marker/receipt and rejects links inside the preserved data tree. It does not share Windows single-instance registration or service tokens between copies, and portable mode disables OS sign-in startup. Provider sign-ins and configured inventory sources remain external client resources. Never fabricate `_cyinstall` in an input payload: CyInstaller creates portable registration.
+
+Build native releases with `Build-Installer.ps1` and `Build-Installer.sh`, then combine them with `packaging/release.py merge`. Every platform must have the exact same common manifest and version. Publish all files in the verified combined directory, including complete `*-portable.zip` user archives and updater-only `*-portable-payload.zip` files. The local test reports, downloads, build caches and unpacked scanning directories stay outside the release.
+
+Before pushing, inspect remote workflow states and event triggers. Use `[skip ci]` in the release commit; the native workflow is manual-only. Do not run Actions. Retain normal Git identity and GitHub noreply email, with no AI co-author. Publication authentication is through the terminal as requested; do not use gh or probe credential stores.

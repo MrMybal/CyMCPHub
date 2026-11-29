@@ -126,6 +126,7 @@ fs::path home_path() { return environment_path("USERPROFILE"); }
 fs::path client_config_path() { return environment_path("APPDATA"); }
 
 fs::path data_path() {
+    if (const auto portable = portable_data_path(); !portable.empty()) return portable;
     if (const auto override = environment_path("CYMCP_HUB_DATA"); !override.empty()) return override;
     const auto local = environment_path("LOCALAPPDATA");
     if (local.empty()) throw std::runtime_error("LOCALAPPDATA is unavailable");

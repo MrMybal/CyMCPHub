@@ -1,14 +1,14 @@
-# CyMCPHub 0.3.3
+# CyMCPHub 0.3.5
 
-- L’installateur Windows coche le démarrage à l’ouverture de session par défaut lors de la première installation. Les mises à jour conservent le choix existant.
+- Les installateurs Windows/Linux et les archives portables autonomes utilisent le mode GitHub explicite avec HTTPS et SHA-256, sans signature Ed25519 annoncée. Le démarrage à l’ouverture de session se règle dans Réglages.
 
 - Interface revue avec une barre latérale CyUI, une page Réglages et une barre d’état.
 - Actualisation de l’inventaire en arrière-plan, port et mode d’accès HTTP configurables, et réglages de démarrage distincts pour l’application et son service MCP.
 - Journal avec recherche et filtre des problèmes, dont les refus d’authentification pendant la découverte des MCP.
 - Aperçu Markdown des Skills collectés et filtre des connecteurs à vérifier dans l’inventaire.
 
-- Recherche des releases GitHub stables depuis l’application.
-- Téléchargement, vérification et lancement de l’installateur de mise à jour Windows x64.
+- CyInstaller gère les mises à jour Windows/Linux en mode GitHub, les recherches en arrière-plan, la confirmation du démarrage et le retour arrière.
+- CyMCPSDK 0.7.5 apporte l’annonce MCP locale et quatre profils d’accès.
 - Installation Windows par utilisateur avec raccourci du menu Démarrer et désinstallation.
 
 - Inventaire des serveurs MCP HTTP locaux et stdio configurés, regroupés par nom de connecteur.
@@ -18,3 +18,5 @@
 - Versions Windows x64 et Ubuntu 24.04 x64. Le workflow de paquetage cible aussi macOS 14+ sur Intel et Apple Silicon. Cette cible reste à compiler et à valider sur un bureau macOS.
 
 Sous Linux, la zone de notification dépend de la prise en charge d’AppIndicator par le bureau. L’inventaire voit les processus et ports accessibles au compte courant. L’interface des connecteurs couvre le transport stdio et HTTP Streamable pour les outils et ressources.
+
+Les portables gérées conservent réglages, annotations, Skills et identifiants du service dans leur propre dossier UserData. L’installateur local Ed25519 0.3.4 nécessite une migration dans un dossier distinct vers le mode GitHub ; une rétrogradation ordinaire de confiance est refusée. Linux propose .run et .deb sans ajouter de dépôt APT.

@@ -93,6 +93,7 @@ fs::path client_config_path() {
 }
 
 fs::path data_path() {
+    if (const auto portable = portable_data_path(); !portable.empty()) return portable;
     if (const auto override = environment_path("CYMCP_HUB_DATA"); !override.empty()) return override;
 #ifdef __APPLE__
     if (const auto config = client_config_path(); !config.empty()) return config / "CyMCPHub";

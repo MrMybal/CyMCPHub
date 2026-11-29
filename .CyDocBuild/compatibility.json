@@ -1,0 +1,8 @@
+{
+  "welcome": ["start", "sections"],
+  "inventory": ["connectors", "actions", "software"],
+  "assistant": ["chat", "skills"],
+  "desktop": ["background", "data", "updates", "license"],
+  "mcp": ["connect", "tools", "tools-example"],
+  "troubleshooting": ["inventory", "tools", "client", "L1"]
+}

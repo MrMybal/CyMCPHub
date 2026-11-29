@@ -129,6 +129,12 @@ struct Tray {
             wake.type = SDL_EVENT_USER;
             SDL_PushEvent(&wake);
         });
+        insert(fr ? "Mises à jour" : "Updates", SDL_TRAYENTRY_BUTTON, [](void* data, SDL_TrayEntry*) {
+            auto* self = static_cast<Tray*>(data);
+            hub::tray_updates_requested = true;
+            SDL_ShowWindow(self->window);
+            SDL_RaiseWindow(self->window);
+        });
         bool login = false;
         try { login = hub::autostart_enabled(); } catch (const std::exception&) {}
         login_entry = insert(fr ? "Démarrer à l’ouverture de session" : "Start at login",
@@ -162,7 +168,7 @@ void run(hub::Arguments args) {
     const Tray tray(main.window.get(), args.options, logo.get());
     if (!args.tray || !tray.icon) SDL_ShowWindow(main.window.get());
 
-    hub::draw_hub(main.window.get(), args.options, [&](const hub::Draw& tick, const hub::Draw& draw_main,
+    hub::draw_hub(main.window.get(), args, [&](const hub::Tick& tick, const hub::Draw& draw_main,
                                                      const hub::Draw& draw_assistant, bool& assistant_open, bool& focus) {
         SDL_Event event{};
         const auto wait = main.visible() || (assistant && assistant_open) ? 0 : 200;
@@ -184,7 +190,7 @@ void run(hub::Arguments args) {
 
         // Keep the screen context current for the shared catalogue and the assistant controller.
         ImGui::SetCurrentContext(main.context);
-        tick();
+        if (!tick()) return false;
         if (main.visible() || hub::tray_assistant_requested || assistant_open) main.render(draw_main);
         if (hub::tray_login_changed) {
             hub::tray_login_changed = false;

@@ -15,6 +15,7 @@
 #include <cyui/Core.h>
 #include <cyui/Icons.h>
 #ifdef _WIN32
+#include "window_chrome.hpp"
 #include <shobjidl.h>
 #include <wrl/client.h>
 #else
@@ -129,7 +130,9 @@ void register_translations() {
         {"Local TCP ports", "Ports TCP locaux"},
         {"Look for MCP servers listening on local TCP ports.", "Recherche des serveurs MCP qui écoutent sur les ports TCP locaux."},
         {"Start with the app", "Démarrer avec l’application"}, {"Service port", "Port du service"}, {"Access mode", "Mode d’accès"},
-        {"Token required", "Jeton requis"}, {"Free (local)", "Libre (local)"},
+        {"Free (local)", "Libre (local)"}, {"Local controlled", "Local contrôlé"},
+        {"Token only", "Jeton seul"}, {"Protected", "Protégé"},
+        {"Only read operations are available through MCP.", "Seules les opérations de lecture sont autorisées via MCP."},
         {"Any local client can use the tools without a token.", "Tous les clients locaux peuvent utiliser les outils sans jeton."},
         {"Save the settings before starting or stopping the service.", "Enregistrez les réglages avant de démarrer ou d’arrêter le service."},
         {"Cannot read app settings.", "Impossible de lire les réglages."}, {"Cannot save app settings.", "Impossible d’enregistrer les réglages."},
@@ -338,7 +341,8 @@ class Window {
     float nav_footer_height_ = 0;
 
 public:
-    Window(WindowHandle window, Options options) : window_(window), options_(std::move(options)) {
+    Window(WindowHandle window, Arguments args) : window_(window), options_(std::move(args.options)),
+        updates_(std::move(args.updated_from)) {
         try { settings_ = read_app_settings(); }
         catch (const std::exception& error) {
             settings_error_ = tr("Cannot read app settings.");
@@ -351,12 +355,14 @@ public:
     }
     ~Window() { cancellation_.cancel(); software_cancellation_.cancel(); }
 
-    void tick() {
+    bool tick() {
         poll();
         poll_software();
+        if (!updates_.tick(!pending_.valid(), options_)) return false;
         if (settings_.refresh_seconds > 0 && !pending_.valid() && !pending_path_.valid() &&
             cymcp::Clock::now() - scan_finished_ >= std::chrono::seconds(settings_.refresh_seconds))
             refresh();
+        return true;
     }
 
     void draw() {
@@ -366,6 +372,10 @@ public:
         if (tray_assistant_requested) {
             tray_assistant_requested = false;
             open_assistant();
+        }
+        if (tray_updates_requested) {
+            tray_updates_requested = false;
+            updates_open_ = true;
         }
         current_context_ = Json::object();
         current_context_["tab"] = view_labels[view_];
@@ -380,6 +390,14 @@ public:
                                            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
                                            ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus);
         }
+        float title_height = 0.0f;
+#ifdef _WIN32
+        if (window_) {
+            const auto top = ImGui::GetCursorScreenPos();
+            title_height = draw_window_title_bar(window_);
+            ImGui::SetCursorScreenPos({top.x, top.y + title_height});
+        }
+#endif
         const auto size = ImGui::GetContentRegionAvail();
         const auto status_height = ImGui::GetFontSize() + dp(14);
         const auto body_height = std::max(dp(120), size.y - status_height);
@@ -390,7 +408,7 @@ public:
             const cyui::ScopedColor ground(ImGuiCol_ChildBg, palette.bg0);
             const cyui::ScopedVar padding(ImGuiStyleVar_WindowPadding, dp(12, 16));
             if (ImGui::BeginChild("##nav", ImVec2(nav_width, body_height), ImGuiChildFlags_AlwaysUseWindowPadding,
-                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) draw_nav();
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) draw_nav(title_height == 0.0f);
             ImGui::EndChild();
         }
         ImGui::SameLine(0, 0);
@@ -413,7 +431,12 @@ public:
                       palette.lineStrong, seam);
         draw->AddLine(ImVec2(origin.x, origin.y + body_height), ImVec2(origin.x + size.x, origin.y + body_height), palette.lineStrong, seam);
         draw_setup();
-        updates_.draw(window_, updates_open_);
+        if (updates_open_) {
+            const auto dirty_note = std::any_of(drafts_.begin(), drafts_.end(),
+                [](const auto& entry) { return entry.second.text != entry.second.original; });
+            const bool can_exit = !dirty_note && !settings_dirty() && !assistant_.busy_or_unsaved() && !actions_.busy() && !skills_.busy();
+            updates_.draw(updates_open_, options_, can_exit);
+        }
         ImGui::End();
         assistant_.set_context(std::move(current_context_));
     }
@@ -570,16 +593,17 @@ private:
 
     // ---------------------------------------------------------------- shell
 
-    void draw_nav() {
-        const auto& palette = cyui::palette();
-        {
-            const cyui::ScopedFont brand(cyui::boldFont(), 1.25f);
-            ImGui::TextUnformatted("CyMCPHub");
+    void draw_nav(bool show_brand) {
+        if (show_brand) {
+            {
+                const cyui::ScopedFont brand(cyui::boldFont(), 1.25f);
+                ImGui::TextUnformatted("CyMCPHub");
+            }
+            ImGui::SameLine(0, dp(6));
+            ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetFontSize() * 0.18f);
+            cyui::textFaint("v%s", CYMCP_HUB_VERSION);
+            cyui::space(10);
         }
-        ImGui::SameLine(0, dp(6));
-        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetFontSize() * 0.18f);
-        cyui::textFaint("v%s", CYMCP_HUB_VERSION);
-        cyui::space(10);
 
         const auto groups = all_groups();
         const auto count = [](std::size_t value) { return value ? std::to_string(value) : std::string{}; };
@@ -610,7 +634,6 @@ private:
             updates_open_ = true;
         item(icon::settings, "Settings", settings_view, {});
         nav_footer_height_ = ImGui::GetCursorScreenPos().y - start;
-        (void)palette;
     }
 
     void draw_status_bar() {
@@ -1314,7 +1337,8 @@ private:
 
         current_context_["selection"] = {{"mcp_service_running", resident_.running()},
                                          {"mcp_port", settings_.service.port},
-                                         {"mcp_requires_token", settings_.service.require_token},
+                                         {"mcp_requires_token", settings_.service.access().require_token},
+                                         {"mcp_access_profile", describe_profile(settings_.service.profile).id},
                                          {"mcp_start_on_launch", settings_.service.start_on_launch},
                                          {"refresh_interval_seconds", settings_.refresh_seconds}};
     }
@@ -1326,7 +1350,10 @@ private:
 #else
         cyui::property(tr("Start at login").c_str());
 #endif
-        cyui::toggleSwitch("##login", &login_draft_);
+        {
+            const cyui::ScopedDisabled portable(!portable_data_path().empty());
+            cyui::toggleSwitch("##login", &login_draft_);
+        }
         cyui::property(tr("Local TCP ports").c_str(), tr("Look for MCP servers listening on local TCP ports.").c_str());
         cyui::toggleSwitch("##scan-ports", &settings_draft_.scan_ports);
         cyui::property(tr("Automatic refresh").c_str(), tr("How often the MCP inventory runs again in the background.").c_str());
@@ -1393,7 +1420,7 @@ private:
 
     void draw_service_settings_fields() {
         auto& service = settings_draft_.service;
-        draw_service_status(service.port == settings_.service.port && service.require_token == settings_.service.require_token);
+        draw_service_status(service.port == settings_.service.port && service.profile == settings_.service.profile);
         cyui::space(6);
         if (!cyui::beginProperties("##service-fields", 210)) return;
         cyui::property(tr("Start with the app").c_str());
@@ -1403,13 +1430,17 @@ private:
         ImGui::InputInt("##service-port", &service.port, 0);
         cyui::property(tr("Access mode").c_str());
         ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, dp(220)));
-        if (ImGui::BeginCombo("##service-access", tr(service.require_token ? "Token required" : "Free (local)").c_str())) {
-            if (ImGui::Selectable(tr("Token required").c_str(), service.require_token)) service.require_token = true;
-            if (ImGui::Selectable(tr("Free (local)").c_str(), !service.require_token)) service.require_token = false;
+        if (ImGui::BeginCombo("##service-access", tr(describe_profile(service.profile).label).c_str())) {
+            for (const auto& profile : mcp_access_profiles) {
+                if (ImGui::Selectable(tr(profile.label).c_str(), service.profile == profile.value))
+                    service.profile = profile.value;
+            }
             ImGui::EndCombo();
         }
-        if (!service.require_token) cyui::textColoured(cyui::toneColour(Tone::warning), "%s",
-                                                       tr("Any local client can use the tools without a token.").c_str());
+        if (!service.access().require_token) cyui::textColoured(cyui::toneColour(Tone::warning), "%s",
+            tr("Any local client can use the tools without a token.").c_str());
+        if (service.access().control_operations)
+            kit::wrapped_dim(tr("Only read operations are available through MCP."));
         cyui::endProperties();
     }
 
@@ -1466,7 +1497,7 @@ private:
 };
 } // namespace
 
-void draw_hub(WindowHandle window, Options options, const DrawFrame& frame) {
+void draw_hub(WindowHandle window, Arguments arguments, const DrawFrame& frame) {
 #ifdef _WIN32
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     struct Uninitialize {
@@ -1479,8 +1510,8 @@ void draw_hub(WindowHandle window, Options options, const DrawFrame& frame) {
     register_assistant_translations();
     register_skill_translations();
     register_update_translations();
-    Window app(window, std::move(options));
-    const Draw tick = [&] { app.tick(); };
+    Window app(window, std::move(arguments));
+    const Tick tick = [&] { return app.tick(); };
     const Draw main = [&] { app.draw(); };
     const Draw assistant = [&] { app.draw_assistant_window(); };
     while (frame(tick, main, assistant, app.assistant_open(), app.assistant_focus())) {}

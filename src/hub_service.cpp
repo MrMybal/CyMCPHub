@@ -7,6 +7,7 @@
 #include "skills.hpp"
 
 #include <algorithm>
+#include <set>
 
 namespace hub {
 Json inventory_metadata(const Snapshot& snapshot, bool scan_ports) {
@@ -154,12 +155,24 @@ Json search_catalogue(HubState& state, const Json& args, const cymcp::Cancellati
 }
 } // namespace
 
-std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_ptr<Journal> journal) {
-    auto tools = std::make_shared<cymcp::Registry>(cymcp::Policy::allow_all());
+std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_ptr<Journal> journal,
+                                                 bool control_mcp_operations) {
+    auto read_only = std::make_shared<std::set<std::string>>();
+    auto policy = control_mcp_operations
+        ? cymcp::Policy([read_only](const cymcp::CallContext& context, const std::string& name, const Json&) {
+            return context.principal != controlled_mcp_principal || read_only->contains(name)
+                ? cymcp::Decision::allow : cymcp::Decision::deny;
+        })
+        : cymcp::Policy::allow_all();
+    auto tools = std::make_shared<cymcp::Registry>(std::move(policy));
+    const auto add = [&](cymcp::Operation operation) {
+        if (control_mcp_operations && operation.read_only) read_only->insert(operation.name);
+        tools->add(std::move(operation));
+    };
     auto state = std::make_shared<HubState>(std::move(options), std::move(journal));
     const Json output = {{"type", "object"}};
     const auto identifier = bounded_string(24);
-    tools->add({"mcp_list", "List local MCP servers and observations. Verified means a successful MCP HTTP handshake. "
+    add({"mcp_list", "List local MCP servers and observations. Verified means a successful MCP HTTP handshake. "
                            "Process seen means the configured stdio command was observed.",
                object_schema({{"query", bounded_string(200)}, {"activeOnly", {{"type", "boolean"}}},
                               {"refresh", {{"type", "boolean"}}},
@@ -182,14 +195,14 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                    if (offset < total && page.size() < total - offset) result["nextOffset"] = offset + page.size();
                    return result;
                }, {}});
-    tools->add({"mcp_get", "Get a server's source, connection metadata and annotation. Secret values must be resolved in the original config.",
+    add({"mcp_get", "Get a server's source, connection metadata and annotation. Secret values must be resolved in the original config.",
                object_schema({{"id", identifier}}, {"id"}), output, true,
                [state](const Json& args, const cymcp::CallContext& context) {
                    std::lock_guard lock(state->mutex);
                    state->refresh(context.cancellation);
                    return state->find(args.at("id")).to_json(true);
                }, {}});
-    tools->add({"mcp_annotate", "Replace a server's local annotation. An empty string clears the annotation.",
+    add({"mcp_annotate", "Replace a server's local annotation. An empty string clears the annotation.",
                object_schema({{"id", identifier}, {"annotation", bounded_string(8192)}}, {"id", "annotation"}), output, false,
                [state](const Json& args, const cymcp::CallContext& context) {
                    std::lock_guard lock(state->mutex);
@@ -203,12 +216,12 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                }, {}});
     const auto paged_connector = object_schema({{"id", identifier}, {"offset", {{"type", "integer"}, {"minimum", 0}}},
                                                   {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}}}, {"id"});
-    tools->add({"mcp_tools", "List a connector's available tools with their descriptions and JSON input schemas. "
+    add({"mcp_tools", "List a connector's available tools with their descriptions and JSON input schemas. "
                             "Use mcp_list to find its ID. For stdio this starts a dedicated session.",
                paged_connector, output, true, [state](const Json& args, const cymcp::CallContext& context) {
                    return catalogue_page("tools", state->connection(args.at("id"), context.cancellation)->tools(context.cancellation), args);
                }, {}});
-    tools->add({"mcp_call", "Run a tool that the user requested on a specific connector. Pass the arguments described by mcp_tools. "
+    add({"mcp_call", "Run a tool that the user requested on a specific connector. Pass the arguments described by mcp_tools. "
                            "The raw tool result, including any isError field, is returned in result.",
                object_schema({{"id", identifier}, {"tool", bounded_string(512)}, {"arguments", {{"type", "object"}}}},
                              {"id", "tool"}), output, false, [state](const Json& args, const cymcp::CallContext& context) {
@@ -216,16 +229,16 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                                      ->call(args.at("tool"), args.value("arguments", Json::object()), context.cancellation);
                    return Json{{"result", std::move(result)}};
                }, {}});
-    tools->add({"mcp_resources", "List resources exposed by the selected MCP connector.", paged_connector, output, true,
+    add({"mcp_resources", "List resources exposed by the selected MCP connector.", paged_connector, output, true,
                [state](const Json& args, const cymcp::CallContext& context) {
                    return catalogue_page("resources", state->connection(args.at("id"), context.cancellation)->resources(context.cancellation), args);
                }, {}});
-    tools->add({"mcp_read_resource", "Read an MCP resource by URI from the selected connector.",
+    add({"mcp_read_resource", "Read an MCP resource by URI from the selected connector.",
                object_schema({{"id", identifier}, {"uri", bounded_string(4096)}}, {"id", "uri"}), output, true,
                [state](const Json& args, const cymcp::CallContext& context) {
                    return Json{{"result", state->connection(args.at("id"), context.cancellation)->read(args.at("uri"), context.cancellation)}};
                }, {}});
-    tools->add({"mcp_disconnect", "Release the Hub's session for this connector and stop any stdio process started by it.",
+    add({"mcp_disconnect", "Release the Hub's session for this connector and stop any stdio process started by it.",
                object_schema({{"id", identifier}}, {"id"}), output, false,
                [state](const Json& args, const cymcp::CallContext&) {
                    const auto id = args.at("id").get<std::string>();
@@ -237,10 +250,10 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                    }
                    return Json{{"disconnected", static_cast<bool>(detached)}};
                }, {}});
-    tools->add({"mcp_journal", "Read the current Hub process diagnostics as JSON Lines. Records include HTTP status, method and latency.",
+    add({"mcp_journal", "Read the current Hub process diagnostics as JSON Lines. Records include HTTP status, method and latency.",
                object_schema(Json::object()), output, true,
                [state](const Json&, const cymcp::CallContext&) { return Json{{"jsonLines", state->journal->json_lines()}}; }, {}});
-    tools->add({"mcp_catalog", "Search MCP applications and their tools. Return application summaries and optionally Markdown. "
+    add({"mcp_catalog", "Search MCP applications and their tools. Return application summaries and optionally Markdown. "
                              "Verified HTTP connectors are queried automatically; specify a connector ID or includeStdio to start configured stdio servers.",
                object_schema({{"id", identifier}, {"query", bounded_string(200)},
                               {"format", {{"type", "string"}, {"enum", {"json", "markdown"}}}},
@@ -249,7 +262,7 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                               {"limit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 35}}},
                               {"toolLimit", {{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}}}), output, true,
                [state](const Json& args, const cymcp::CallContext& context) { return search_catalogue(*state, args, context.cancellation); }, {}});
-    tools->add({"mcp_list_skills", "List collected and authored SKILL.md files in the Hub library. Filter by connector ID or query.",
+    add({"mcp_list_skills", "List collected and authored SKILL.md files in the Hub library. Filter by connector ID or query.",
                object_schema({{"id", identifier}, {"query", bounded_string(200)}}), output, true,
                [](const Json& args, const cymcp::CallContext&) {
                    const auto id = args.value("id", std::string{}), query = group_key(args.value("query", std::string{}));
@@ -261,7 +274,7 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                    }
                    return Json{{"skills", skills}};
                }, {}});
-    tools->add({"mcp_read_skill", "Read the Markdown of a skill collected or created in CyMCPHub.",
+    add({"mcp_read_skill", "Read the Markdown of a skill collected or created in CyMCPHub.",
                object_schema({{"connectorId", identifier}, {"name", bounded_string(64)}}, {"connectorId", "name"}), output, true,
                [](const Json& args, const cymcp::CallContext&) {
                    const auto& id = args.at("connectorId").get_ref<const std::string&>();
@@ -270,7 +283,7 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                        if (item.connector == id && item.name == name) return item.to_json(true);
                    throw cymcp::Error("NotFound", "Skill not found");
                }, {}});
-    tools->add({"mcp_save_skill", "Save a user-requested SKILL.md with YAML name and description for a specific MCP connector. "
+    add({"mcp_save_skill", "Save a user-requested SKILL.md with YAML name and description for a specific MCP connector. "
                                 "Use mcp_list and mcp_tools to inspect the connector first.",
                object_schema({{"id", identifier}, {"markdown", bounded_string(262144)}, {"replace", {{"type", "boolean"}}}},
                              {"id", "markdown"}), output, false,
@@ -283,7 +296,7 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                    }
                    return save_skill(id, args.at("markdown"), args.value("replace", false)).to_json();
                }, {}});
-    tools->add({"mcp_collect_skills", "Collect SKILL.md resources and skills advertised by the chosen MCP connector into the Hub library.",
+    add({"mcp_collect_skills", "Collect SKILL.md resources and skills advertised by the chosen MCP connector into the Hub library.",
                object_schema({{"id", identifier}}, {"id"}), output, false,
                [state](const Json& args, const cymcp::CallContext& context) {
                    const auto id = args.at("id").get<std::string>();
@@ -298,7 +311,7 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                    for (const auto& item : collect_mcp_skills(server, *session, context.cancellation)) entries.push_back(item.to_json());
                    return Json{{"skills", entries}};
                }, {}});
-    tools->add({"mcp_import_skill", "Collect a SKILL.md file from a path relative to the configured workspace.",
+    add({"mcp_import_skill", "Collect a SKILL.md file from a path relative to the configured workspace.",
                object_schema({{"path", bounded_string(2048)}}, {"path"}), output, false,
                [state](const Json& args, const cymcp::CallContext& context) {
                    context.cancellation.check();
@@ -306,7 +319,7 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
                    const auto skill = read_skill_file(path);
                    return save_skill("library", skill.markdown).to_json();
                }, {}});
-    tools->add({"sdk_scan", "Find CyMCPSDK references, binary markers and known AI CLIs. Scan an optional file or folder "
+    add({"sdk_scan", "Find CyMCPSDK references, binary markers and known AI CLIs. Scan an optional file or folder "
                            "relative to the Hub workspace. With no path, list known CLIs in installation directories.",
                object_schema({{"path", bounded_string(2048)}, {"includePath", {{"type", "boolean"}}},
                               {"offset", {{"type", "integer"}, {"minimum", 0}}},

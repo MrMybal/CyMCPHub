@@ -1,15 +1,16 @@
 {
   "name": "cymcphub-documentation",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.3.5",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "cydoc build cydoc.config.json && node check.mjs",
-    "check": "cydoc check cydoc.config.json && node check.mjs"
+    "check": "cydoc check cydoc.config.json && node check.mjs",
+    "check:browser": "node browser-check.mjs"
   },
   "devDependencies": {
-    "cydoc": "file:vendor/cydoc-0.1.0-6ddf9a5.tgz"
+    "cydoc": "file:vendor/cydoc-0.2.0-9837f81.tgz"
   }
 }

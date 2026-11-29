@@ -5,7 +5,7 @@ This file is for assistants working on the application's documentation. The huma
 ```json
 {
   "application": "CyMCPHub",
-  "version": "0.3.1",
+  "version": "0.3.5",
   "entry": "Documentation.html",
   "manifest": "DocData/manifest.json",
   "defaultLocale": "en",
@@ -14,7 +14,8 @@ This file is for assistants working on the application's documentation. The huma
     "fr"
   ],
   "modules": [
-    "image"
+    "image",
+    "graph"
   ]
 }
 ```

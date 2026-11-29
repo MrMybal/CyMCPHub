@@ -19,11 +19,13 @@ std::wstring quote_path(const fs::path& path) {
 } // namespace
 
 bool autostart_enabled() {
+    if (!portable_data_path().empty()) return false;
     DWORD size = 0;
     return RegGetValueW(HKEY_CURRENT_USER, run_key, L"CyMCPHub", RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS;
 }
 
 void set_autostart(bool enabled, const Options& options) {
+    if (!portable_data_path().empty()) throw std::runtime_error("Automatic startup is unavailable in portable mode.");
     constexpr auto error = "Could not change automatic startup.";
     HKEY key = nullptr;
     if (enabled) {

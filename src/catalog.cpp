@@ -11,9 +11,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <fstream>
 #include <set>
-#include <sstream>
 
 namespace hub {
 namespace {
@@ -315,39 +315,15 @@ bool command_matches(const Entry& entry, const Process& process) {
     return true;
 }
 
-#ifndef CYMCP_HAS_LOCAL_DISCOVERY
-Json rpc_result(const std::string& body) {
-    auto extract = [](const std::string& payload) -> Json {
-        const auto message = Json::parse(payload, nullptr, false);
-        if (message.is_object() && message.value("jsonrpc", Json()) == "2.0" && message.value("id", Json()) == 1)
-            return message.value("result", Json());
-        return nullptr;
-    };
-    const auto first = body.find_first_not_of(" \r\n\t");
-    if (first != std::string::npos && body[first] == '{') return extract(body);
-    std::istringstream lines(body);
-    std::string line, data;
-    while (std::getline(lines, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.starts_with("data:")) data += line.substr(5) + '\n';
-        else if (line.empty() && !data.empty()) {
-            if (auto result = extract(data); result.is_object()) return result;
-            data.clear();
-        }
-    }
-    return nullptr;
-}
-#endif
-
 void record_http_refusal(const Entry& entry, const cymcp::Url& address, Journal* journal,
-                         cymcp::Clock::time_point started, int status = 0) {
+                         cymcp::Clock::time_point started) {
     if (!journal) return;
     const auto host = address.host.find(':') == std::string::npos ? address.host : '[' + address.host + ']';
     auto endpoint = address.scheme + "://" + host + ':' + std::to_string(address.port);
     if (address.target == "/mcp") endpoint += "/mcp";
     const auto elapsed = std::chrono::duration<double, std::milli>(cymcp::Clock::now() - started).count();
     journal->add(entry.server.name.empty() ? entry.server.source : entry.server.name, "inventory/initialize",
-                 status ? "HTTP " + std::to_string(status) : "Access denied", endpoint, elapsed);
+                 "Access denied", endpoint, elapsed);
 }
 
 void verify_http(Entry& entry, const cymcp::Cancellation& cancellation, Journal* journal) {
@@ -360,7 +336,6 @@ void verify_http(Entry& entry, const cymcp::Cancellation& cancellation, Journal*
         return;
     }
     const auto started = cymcp::Clock::now();
-#ifdef CYMCP_HAS_LOCAL_DISCOVERY
     using cymcp::LocalMcpStatus;
     auto& server = entry.server;
     const auto result = cymcp::probe_local_mcp(entry.url, cancellation,
@@ -379,61 +354,6 @@ void verify_http(Entry& entry, const cymcp::Cancellation& cancellation, Journal*
     server.protocol = result.protocol;
     server.summary = cymcp::redact_error_message(result.summary);
     if (server.status == Status::authentication) record_http_refusal(entry, address, journal, started);
-#else
-    auto& server = entry.server;
-    server.status = Status::unverified;
-    cymcp::HttpRequest request;
-    request.method = "POST";
-    request.url = entry.url;
-    request.headers = {{"Content-Type", "application/json"}, {"Accept", "application/json, text/event-stream"}};
-    request.timeout = std::chrono::milliseconds(server.source_file.empty() ? 800 : 1800);
-    request.max_response_bytes = 64 * 1024;
-    request.error_body_limit = 4096;
-    request.body = Json({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "initialize"},
-                         {"params", {{"protocolVersion", "2025-11-25"}, {"capabilities", Json::object()},
-                                     {"clientInfo", {{"name", "CyMCPHub"}, {"version", CYMCP_HUB_VERSION}}}}}}).dump();
-
-    std::string received, session;
-    Json result;
-    try {
-        const auto response = cymcp::HttpClient().perform(request, cancellation, [&](const char* data, std::size_t size) {
-            received.append(data, size);
-            if (received.find("\n\n") != std::string::npos || received.find("\r\n\r\n") != std::string::npos)
-                result = rpc_result(received);
-            return !result.is_object();
-        });
-        if (response.status == 401 || response.status == 403) {
-            server.status = Status::authentication;
-            record_http_refusal(entry, address, journal, started, response.status);
-        }
-        if (response.status < 200 || response.status >= 300) return;
-        result = rpc_result(received);
-        if (const auto found = response.headers.find("mcp-session-id"); found != response.headers.end()) session = found->second;
-    } catch (const cymcp::Error&) {
-        if (!result.is_object()) return;
-    }
-
-    const auto identity = result.find("serverInfo");
-    const auto protocol = field(result, "protocolVersion");
-    if (identity == result.end() || !identity->is_object() || !result.value("capabilities", Json()).is_object() ||
-        protocol.empty() || field(*identity, "name").empty() || field(*identity, "version").empty()) return;
-
-    server.server_name = field(*identity, "name");
-    server.version = field(*identity, "version");
-    server.protocol = protocol;
-    server.summary = cymcp::redact_error_message(field(result, "instructions"));
-    server.status = Status::verified;
-    if (server.source_file.empty()) server.name = server.server_name;
-    if (!session.empty()) {
-        request.method = "DELETE";
-        request.body.clear();
-        request.timeout = std::chrono::milliseconds(250);
-        request.headers["Mcp-Session-Id"] = session;
-        request.headers["MCP-Protocol-Version"] = protocol;
-        try { (void)cymcp::HttpClient().perform(request, cancellation); }
-        catch (const cymcp::Error&) {}
-    }
-#endif
 }
 
 std::string endpoint_key(const std::string& url) {
@@ -559,6 +479,7 @@ Arguments parse_arguments(const std::vector<std::string>& arguments) {
         if (arg == "--list") result.list = true;
         else if (arg == "--tray") result.tray = true;
         else if (arg == "--no-port-scan") options.scan_ports = false;
+        else if (arg == "--cy-updated-from" && i + 1 < arguments.size()) result.updated_from = arguments[++i];
         else if (arg == "--help" || arg == "-h") result.help = true;
         else if ((arg == "--workspace" || arg == "--config") && i + 1 < arguments.size()) {
             (arg == "--workspace" ? options.workspace : options.extra_config) = from_utf8(arguments[++i]);
@@ -630,11 +551,7 @@ Snapshot scan(const Options& options, const cymcp::Cancellation& cancellation, J
         std::set<std::string> declared;
         for (const auto& entry : entries)
             if (!entry.url.empty() && entry.server.status != Status::disabled) declared.insert(endpoint_key(entry.url));
-#if defined(CYMCP_HAS_LOCAL_DISCOVERY) && defined(_WIN32)
-        const auto listeners = cymcp::windows_mcp_listeners(snapshot.ports_available);
-#else
         const auto listeners = local_listeners(snapshot.ports_available);
-#endif
         const auto self = process_id();
         for (const auto& listener : listeners) {
             if (listener.pid == self) continue;
@@ -658,19 +575,29 @@ Snapshot scan(const Options& options, const cymcp::Cancellation& cancellation, J
             ++snapshot.tcp_candidates;
         }
     }
+    std::mutex probe_failure_mutex;
+    std::exception_ptr probe_failure;
     {
         std::atomic_size_t next{0};
+        std::atomic_bool probe_failed{false};
         std::vector<std::jthread> workers;
         for (std::size_t i = 0; i < std::min<std::size_t>(8, entries.size()); ++i) {
             workers.emplace_back([&] {
-                while (!cancellation.cancelled() && cymcp::Clock::now() < cancellation.deadline) {
-                    const auto index = next.fetch_add(1);
-                    if (index >= entries.size()) break;
-                    verify_http(entries[index], cancellation, journal);
+                try {
+                    while (!probe_failed && !cancellation.cancelled() && cymcp::Clock::now() < cancellation.deadline) {
+                        const auto index = next.fetch_add(1);
+                        if (index >= entries.size()) break;
+                        verify_http(entries[index], cancellation, journal);
+                    }
+                } catch (...) {
+                    std::lock_guard lock(probe_failure_mutex);
+                    if (!probe_failure) probe_failure = std::current_exception();
+                    probe_failed = true;
                 }
             });
         }
     }
+    if (probe_failure) std::rethrow_exception(probe_failure);
     cancellation.check();
     Json notes = Json::object();
     try { notes = read_notes(); }

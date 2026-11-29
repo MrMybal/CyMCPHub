@@ -30,7 +30,7 @@ class Connector(BaseHTTPRequestHandler):
         method = request['method']
         refusal = {'/token-required': 401, '/forbidden': 403}.get(self.path.split('?', 1)[0])
         if refusal:
-            assert method == 'initialize'
+            assert method in ('server/discover', 'initialize')
             self.send_response(refusal)
             if refusal == 401:
                 self.send_header('WWW-Authenticate', 'Bearer')

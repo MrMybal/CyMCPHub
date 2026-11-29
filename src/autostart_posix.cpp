@@ -43,11 +43,13 @@ std::string escape(std::string_view value) {
 } // namespace
 
 bool autostart_enabled() {
+    if (!portable_data_path().empty()) return false;
     std::error_code error;
     return fs::is_regular_file(entry_path(), error);
 }
 
 void set_autostart(bool enabled, const Options& options) {
+    if (!portable_data_path().empty()) throw std::runtime_error("Automatic startup is unavailable in portable mode.");
     const auto path = entry_path();
     if (!enabled) {
         std::error_code error;

@@ -13,7 +13,8 @@ class HubHttpServer {
     cymcp::McpServer mcp_;
     std::unique_ptr<cymcp::LocalHttpServer> http_;
 public:
-    HubHttpServer(Options options, std::shared_ptr<Journal> journal, const std::string& token, bool require_token = true);
+    HubHttpServer(Options options, std::shared_ptr<Journal> journal, const std::string& token,
+                  cymcp::LocalAccessSettings access);
     ~HubHttpServer();
     int start(int port);
 };

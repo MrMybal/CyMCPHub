@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ui.hpp"
+#include "platform.hpp"
 #include "app_icon_resource.h"
 #include "autostart.hpp"
+#include "window_chrome.hpp"
 
 #include <cyui/Core.h>
 #include <d3d11.h>
@@ -55,7 +57,7 @@ struct Renderer {
 UINT pending_width = 0, pending_height = 0;
 float pending_dpi = 0;
 constexpr UINT tray_message = WM_APP + 1, restore_message = WM_APP + 2, assistant_message = WM_APP + 3;
-constexpr wchar_t window_class_name[] = L"CyMCPHubWindow";
+std::wstring window_class_name = L"CyMCPHubWindow";
 UINT taskbar_created = 0;
 bool tray_installed = false;
 hub::Options startup_options;
@@ -101,6 +103,7 @@ void tray_menu(HWND window) {
     if (!menu) return;
     AppendMenuW(menu, MF_STRING, 1, french ? L"Ouvrir CyMCPHub" : L"Open CyMCPHub");
     AppendMenuW(menu, MF_STRING, 4, french ? L"Ouvrir l’assistant" : L"Open Assistant");
+    AppendMenuW(menu, MF_STRING, 5, french ? L"Mises à jour" : L"Updates");
     AppendMenuW(menu, MF_STRING | (startup ? MF_CHECKED : MF_UNCHECKED), 2,
                 french ? L"Démarrer avec Windows" : L"Start with Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -113,6 +116,10 @@ void tray_menu(HWND window) {
     PostMessageW(window, WM_NULL, 0, 0);
     if (command == 1) show_window(window);
     else if (command == 4) PostMessageW(window, assistant_message, 0, 0);
+    else if (command == 5) {
+        hub::tray_updates_requested = true;
+        show_window(window);
+    }
     else if (command == 2) {
         try { hub::set_autostart(!startup, startup_options); }
         catch (const std::exception&) {
@@ -129,6 +136,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if (!tray_installed) show_window(window);
         return 0;
     }
+    if (const auto result = hub::handle_window_chrome(window, message, wparam, lparam)) return *result;
     if (ImGui_ImplWin32_WndProcHandler(window, message, wparam, lparam)) return 1;
     switch (message) {
     case tray_message:
@@ -165,9 +173,6 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                      rect.bottom - rect.top, SWP_NOACTIVATE | SWP_NOZORDER);
         return 0;
     }
-    case WM_SYSCOMMAND:
-        if ((wparam & 0xfff0) == SC_KEYMENU) return 0;
-        break;
     case WM_DESTROY:
         if (tray_installed) update_tray(window, NIM_DELETE);
         tray_installed = false;
@@ -179,7 +184,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 } // namespace
 
 namespace hub {
-void run_window(HWND window, Options options) {
+void run_window(HWND window, Arguments arguments) {
     Renderer renderer;
     if (!renderer.create(window)) throw std::runtime_error("Direct3D initialization failed");
     IMGUI_CHECKVERSION();
@@ -199,7 +204,7 @@ void run_window(HWND window, Options options) {
     if (create_platform_window) platform.Platform_CreateWindow = create_branded_platform_window;
 
     bool occluded = false;
-    draw_hub(window, std::move(options), [&](const Draw& tick, const Draw& draw, const Draw& draw_assistant,
+    draw_hub(window, std::move(arguments), [&](const Tick& tick, const Draw& draw, const Draw& draw_assistant,
                                             bool& assistant_open, bool&) {
         MSG event{};
         while (PeekMessageW(&event, nullptr, 0, 0, PM_REMOVE)) {
@@ -207,7 +212,7 @@ void run_window(HWND window, Options options) {
             TranslateMessage(&event);
             DispatchMessageW(&event);
         }
-        tick();
+        if (!tick()) return false;
         const bool main_hidden = !IsWindowVisible(window) || IsIconic(window);
         const bool has_secondary = ImGui::GetPlatformIO().Viewports.Size > 1;
         const bool main_occluded = !main_hidden && occluded && renderer.swap_chain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED;
@@ -266,12 +271,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
             return 0;
         }
 
-        const auto raw_instance = CreateMutexW(nullptr, FALSE, L"Local\\CyMCPHub.SingleInstance");
+        const auto instance_id = std::to_wstring(std::hash<std::wstring>{}(hub::data_path().native()));
+        window_class_name += L"." + instance_id;
+        const auto mutex_name = L"Local\\CyMCPHub.SingleInstance." + instance_id;
+        const auto raw_instance = CreateMutexW(nullptr, FALSE, mutex_name.c_str());
         const auto existing = GetLastError() == ERROR_ALREADY_EXISTS;
         const std::unique_ptr<void, decltype(&CloseHandle)> single_instance(raw_instance, CloseHandle);
         if (raw_instance && existing) {
             for (int attempt = 0; attempt < 20; ++attempt) {
-                if (const auto window = FindWindowW(window_class_name, nullptr)) {
+                if (const auto window = FindWindowW(window_class_name.c_str(), nullptr)) {
                     if (!args.tray) PostMessageW(window, restore_message, 0, 0);
                     return 0;
                 }
@@ -298,16 +306,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
         window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
         window_class.hIcon = application_icon(false);
         window_class.hIconSm = application_icon(true);
-        window_class.lpszClassName = window_class_name;
+        window_class.lpszClassName = window_class_name.c_str();
         if (!RegisterClassExW(&window_class)) return 1;
         const auto window = CreateWindowW(window_class.lpszClassName, L"CyMCPHub", WS_OVERLAPPEDWINDOW,
                                           (info.rcWork.left + info.rcWork.right - width) / 2,
                                           (info.rcWork.top + info.rcWork.bottom - height) / 2,
                                           width, height, nullptr, nullptr, instance, nullptr);
         if (!window) return 1;
+        SetWindowPos(window, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         tray_installed = update_tray(window, NIM_ADD);
         if (!args.tray || !tray_installed) ShowWindow(window, show);
-        hub::run_window(window, std::move(args.options));
+        hub::run_window(window, std::move(args));
         if (IsWindow(window)) DestroyWindow(window);
         UnregisterClassW(window_class.lpszClassName, instance);
         return 0;

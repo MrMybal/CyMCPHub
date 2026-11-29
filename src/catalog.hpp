@@ -44,6 +44,7 @@ struct Arguments {
     bool list = false;
     bool help = false;
     bool tray = false;
+    std::string updated_from;
 };
 
 Arguments parse_arguments(const std::vector<std::string>& arguments);

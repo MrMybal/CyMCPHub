@@ -1,0 +1,6 @@
+{
+  "app_id": "com.cyberalien.cymcphub",
+  "publisher_key": "ed25519:tb2lJ7vHJYjytvVEg46KS95pEFkQxKs6UyIBec7KsIY=",
+  "last_local_version": "0.3.4",
+  "migration": "No ordinary update may downgrade Ed25519 to GitHub mode. Back up data, uninstall an installed Ed25519 copy normally while retaining data, then install GitHub mode into a separate empty directory; or extract a separate managed portable and transfer data explicitly. Never edit a trusted receipt. Keep the old installer for recovery."
+}

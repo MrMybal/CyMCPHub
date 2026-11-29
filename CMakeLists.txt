@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 cmake_minimum_required(VERSION 3.24)
-project(CyMCPHub VERSION 0.3.3 LANGUAGES CXX)
+project(CyMCPHub VERSION 0.3.5 LANGUAGES CXX)
+set(CYMCP_HUB_TEST_VERSION "" CACHE STRING "Override application version for a local update rehearsal")
+if(CYMCP_HUB_TEST_VERSION)
+    set(PROJECT_VERSION "${CYMCP_HUB_TEST_VERSION}")
+endif()
 
 if(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "CyMCPHub targets Windows, Linux and macOS.")
@@ -37,9 +41,24 @@ set(CYMCP_BUILD_TESTS OFF CACHE BOOL "")
 set(CYMCP_BUILD_EXAMPLES OFF CACHE BOOL "")
 
 FetchContent_Declare(CyUI GIT_REPOSITORY https://github.com/MrMybal/CyUI.git
-    GIT_TAG 6ef01cfcdb197f3a89d64618ce5ef8818c704728)
-FetchContent_Declare(CyMCPSDK GIT_REPOSITORY https://github.com/MrMybal/CyMCPSDK.git
-    GIT_TAG 34d4bcae126bc83d1a2925b5047dac36e3d09d92
+    GIT_TAG 1e9ed1f5fb6981fb54644184766c44a3cb93691e)
+set(cymcpsdk_revision 35d2d4fd85982d3d0ba278594e85fa37f325b4f2)
+set(cymcpsdk_repository https://github.com/MrMybal/CyMCPSDK.git)
+get_filename_component(cymcpsdk_local_repository "${CMAKE_CURRENT_SOURCE_DIR}/../CyMCPSDK" ABSOLUTE)
+if(EXISTS "${cymcpsdk_local_repository}/.git")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${cymcpsdk_local_repository}"
+        cat-file -e "${cymcpsdk_revision}^{commit}"
+        RESULT_VARIABLE cymcpsdk_local_revision OUTPUT_QUIET ERROR_QUIET)
+    if(cymcpsdk_local_revision EQUAL 0)
+        if(WIN32)
+            set(cymcpsdk_repository "file:///${cymcpsdk_local_repository}")
+        else()
+            set(cymcpsdk_repository "file://${cymcpsdk_local_repository}")
+        endif()
+    endif()
+endif()
+FetchContent_Declare(CyMCPSDK GIT_REPOSITORY "${cymcpsdk_repository}"
+    GIT_TAG "${cymcpsdk_revision}"
     PATCH_COMMAND ${CMAKE_COMMAND} "-DSDK_SOURCE=<SOURCE_DIR>" "-DGIT=${GIT_EXECUTABLE}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patch-sdk.cmake")
 FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
@@ -47,7 +66,7 @@ FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlp
 FetchContent_MakeAvailable(CyUI CyMCPSDK tomlplusplus)
 
 add_library(hub_catalog STATIC src/catalog.cpp src/sdk_scan.cpp src/mcp_actions.cpp src/journal.cpp src/app_settings.cpp
-    src/hub_service.cpp src/resident_service.cpp src/skills.cpp src/platform_common.cpp src/updates.cpp)
+    src/hub_service.cpp src/resident_service.cpp src/skills.cpp src/platform_common.cpp src/cyinstaller.cpp)
 target_compile_definitions(hub_catalog PUBLIC CYMCP_HUB_VERSION="${PROJECT_VERSION}")
 target_link_libraries(hub_catalog PUBLIC CyMCP::MCP PRIVATE tomlplusplus::tomlplusplus)
 if(WIN32)
@@ -67,7 +86,13 @@ add_executable(CyMCPHub WIN32 MACOSX_BUNDLE src/ui.cpp src/ui_kit.cpp src/action
 target_link_libraries(CyMCPHub PRIVATE hub_catalog CyUI::Core CyUI::DocumentViews CyMCP::ChatUI)
 if(WIN32)
     enable_language(RC)
-    target_sources(CyMCPHub PRIVATE src/ui_main.cpp src/autostart_windows.cpp src/app_icon.rc
+    configure_file(packaging/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
+    target_sources(CyMCPHub PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    target_sources(CyMCPHubMcp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    configure_file(packaging/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
+    target_sources(CyMCPHub PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    target_sources(CyMCPHubMcp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+    target_sources(CyMCPHub PRIVATE src/ui_main.cpp src/window_chrome.cpp src/autostart_windows.cpp src/app_icon.rc
         "${imgui_dir}/backends/imgui_impl_win32.cpp" "${imgui_dir}/backends/imgui_impl_dx11.cpp")
     target_include_directories(CyMCPHub PRIVATE "${imgui_dir}/backends" "${branding_dir}")
     set_source_files_properties(src/app_icon.rc PROPERTIES OBJECT_DEPENDS "${branding_dir}/cymcphub.ico")
@@ -137,6 +162,8 @@ add_custom_command(TARGET CyMCPHub POST_BUILD
         "$<TARGET_FILE_DIR:CyMCPHub>/licenses/cpp-httplib.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${cymcpsdk_SOURCE_DIR}/third_party/picosha2/LICENSE"
         "$<TARGET_FILE_DIR:CyMCPHub>/licenses/PicoSHA2.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${cymcpsdk_SOURCE_DIR}/third_party/curl/COPYING"
+        "$<TARGET_FILE_DIR:CyMCPHub>/licenses/curl.txt"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${tomlplusplus_SOURCE_DIR}/LICENSE"
         "$<TARGET_FILE_DIR:CyMCPHub>/licenses/tomlplusplus.txt")
 
@@ -152,16 +179,20 @@ else()
     install(TARGETS CyMCPHubMcp RUNTIME DESTINATION . COMPONENT Hub)
     install(DIRECTORY "$<TARGET_FILE_DIR:CyMCPHub>/licenses" DESTINATION . COMPONENT Hub)
 endif()
-install(FILES LICENSE README.md README.fr.md BUILD.md VERSION.md VERSION.fr.md DESTINATION . COMPONENT Hub)
+install(FILES LICENSE CHANGELOG.md README.md README.fr.md BUILD.md VERSION.md VERSION.fr.md DESTINATION . COMPONENT Hub)
 install(DIRECTORY Documentation DESTINATION . COMPONENT Hub)
+install(DIRECTORY .cyinstaller/licenses/ DESTINATION licenses/CyInstaller COMPONENT Hub)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/.CyDocBuild/assets/cymcphub-logo.png" DESTINATION assets COMPONENT Hub)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/.CyDocBuild/assets/cymcphub-logo.png" DESTINATION assets COMPONENT Hub)
+install(FILES "${branding_dir}/cymcphub.ico" DESTINATION assets COMPONENT Hub)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(CyMCPHubUpdateTest tests/update_check.cpp)
-    target_include_directories(CyMCPHubUpdateTest PRIVATE src)
-    target_link_libraries(CyMCPHubUpdateTest PRIVATE hub_catalog)
-    target_compile_features(CyMCPHubUpdateTest PRIVATE cxx_std_20)
-    add_test(NAME update_check COMMAND CyMCPHubUpdateTest)
+    add_executable(CyMCPHubInstallerTest tests/cyinstaller_check.cpp)
+    target_include_directories(CyMCPHubInstallerTest PRIVATE src)
+    target_link_libraries(CyMCPHubInstallerTest PRIVATE hub_catalog)
+    target_compile_features(CyMCPHubInstallerTest PRIVATE cxx_std_20)
+    add_test(NAME cyinstaller_check COMMAND CyMCPHubInstallerTest)
     add_executable(CyMCPHubSettingsTest tests/settings_check.cpp)
     target_include_directories(CyMCPHubSettingsTest PRIVATE src)
     target_link_libraries(CyMCPHubSettingsTest PRIVATE hub_catalog)
@@ -170,6 +201,12 @@ if(BUILD_TESTING)
         target_compile_definitions(CyMCPHubSettingsTest PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
     add_test(NAME settings_check COMMAND CyMCPHubSettingsTest)
+    add_executable(CyMCPHubResidentTest tests/resident_mcp_check.cpp)
+    target_include_directories(CyMCPHubResidentTest PRIVATE src)
+    target_link_libraries(CyMCPHubResidentTest PRIVATE hub_catalog)
+    target_compile_features(CyMCPHubResidentTest PRIVATE cxx_std_20)
+    add_test(NAME resident_mcp_check COMMAND CyMCPHubResidentTest "$<TARGET_FILE:CyMCPHubMcp>")
+    set_tests_properties(resident_mcp_check PROPERTIES TIMEOUT 90)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME http_compatibility COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http_compatibility.py"

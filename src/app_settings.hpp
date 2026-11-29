@@ -3,14 +3,32 @@
 
 #pragma once
 
+#include <cymcp/http.hpp>
+
 #include <array>
 #include <string>
 
 namespace hub {
+struct McpAccessProfile {
+    cymcp::LocalAccessProfile value;
+    const char* id;
+    const char* label;
+};
+
+inline constexpr std::array mcp_access_profiles{
+    McpAccessProfile{cymcp::LocalAccessProfile::free, "free", "Free (local)"},
+    McpAccessProfile{cymcp::LocalAccessProfile::local_controlled, "local_controlled", "Local controlled"},
+    McpAccessProfile{cymcp::LocalAccessProfile::token_only, "token_only", "Token only"},
+    McpAccessProfile{cymcp::LocalAccessProfile::protected_access, "protected", "Protected"},
+};
+
+const McpAccessProfile& describe_profile(cymcp::LocalAccessProfile profile);
+
 struct McpServiceSettings {
     bool start_on_launch = false;
-    bool require_token = true;
+    cymcp::LocalAccessProfile profile = cymcp::LocalAccessProfile::free;
     int port = 48786;
+    cymcp::LocalAccessSettings access() const { return cymcp::local_access_settings(profile); }
     bool operator==(const McpServiceSettings&) const = default;
 };
 

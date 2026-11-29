@@ -1,10 +1,10 @@
 # Compiler CyMCPHub / Build CyMCPHub
 
-Git, Python 3 pour les tests et CMake 3.24 ou plus récent sont nécessaires. CMake récupère les versions épinglées de CyUI, CyMCPSDK et des autres bibliothèques. Il applique au SDK le correctif de compatibilité Streamable HTTP du projet.
+Git, Python 3.11 ou plus récent pour les tests et le paquetage, et CMake 3.24 ou plus récent sont nécessaires. CMake récupère les versions épinglées de CyUI, CyMCPSDK et des autres bibliothèques. Pour CyMCPSDK 0.7.5, CMake utilise le dépôt voisin `../CyMCPSDK` s’il contient la révision `35d2d4fd85982d3d0ba278594e85fa37f325b4f2`, puis se rabat sur GitHub si nécessaire. Le correctif Streamable HTTP du projet s’applique à la copie de compilation.
 
 ### Windows
 
-Installez Visual Studio 2022 avec les outils C++ et le SDK Windows.
+Installez Visual Studio 2022 avec les outils C++ et le SDK Windows, ainsi que libcurl pour MSVC x64. Indiquez le répertoire d’installation de libcurl avec `CURL_ROOT` si CMake ne le trouve pas.
 
 ```powershell
 cmake -S . -B build -G 'Visual Studio 17 2022' -A x64
@@ -15,13 +15,17 @@ cmake --install build --config Release --component Hub --prefix stage
 
 Le runtime Microsoft Visual C++ x64 est requis pour exécuter la version Release.
 
-### Installateur Windows / Windows installer
+### Installateur et releases Windows / Windows setup and releases
 
-Avec Inno Setup 6, lancez `./Build-Installer.ps1 -BuildDirectory build` depuis PowerShell. Passez `-Iscc` si le compilateur est dans un dossier portable. Le fichier créé dans `out` porte le nom `CyMCPHub-Setup-<version>-windows-x64.exe`, attendu par le Hub dans les releases GitHub.
+Téléchargez les moteurs de la release CyInstaller indiquée dans `.cyinstaller/engine-lock.json` et vérifiez leurs SHA-256 avant exécution. Placez la CLI et l’interface Windows correspondantes dans le même dossier. / Download the pinned CyInstaller release, verify its SHA-256, and keep the matching Windows CLI/UI together.
 
-With Inno Setup 6, run `./Build-Installer.ps1 -BuildDirectory build` from PowerShell. Pass `-Iscc` for a portable compiler. The resulting `CyMCPHub-Setup-<version>-windows-x64.exe` asset name is used by the app's GitHub update check.
+Lancez le paquetage dans une invite développeur x64 Visual Studio. / Run packaging from a Visual Studio x64 Developer PowerShell or command prompt.
 
-Pour créer un paquet autonome du runtime Visual C++, ajoutez `'-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'` à la configuration d’un dossier de build neuf. / To bundle the Visual C++ runtime by static linking, pass that option when configuring a fresh build directory.
+```powershell
+./Build-Installer.ps1 -BuildDirectory build/release-0.3.5/windows -CMake /chemin/vers/cmake.exe -CyInstaller build/release-0.3.5/tools/cyinstaller-win/cyinstall.exe
+```
+
+Le script vérifie aussi les empreintes des binaires du moteur, compile les sources et produit les distributions natives et portables. Il embarque les DLL redistribuables Visual C++ trouvées dans Visual Studio. Le manifeste commun utilise explicitement `signing.mode: github` : aucune clé, aucun paramètre `--key`, aucune signature Ed25519. / The script verifies the engine, builds the app and emits installed and portable distributions with the redistributable Visual C++ DLLs. GitHub mode uses no signing key or Ed25519 signature.
 
 ### Linux
 
@@ -38,6 +42,24 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure --no-tests=error
 cmake --install build --component Hub --prefix stage
 ```
+
+### Installateur Linux x64 / Linux x64 setup
+
+Compilez sous Ubuntu 24.04 x64 (WSL existant possible), avec le moteur Linux x64 vérifié. / Build on Ubuntu 24.04 x64, including an existing WSL distribution, using the verified Linux x64 engine.
+
+```sh
+sh Build-Installer.sh build/release-0.3.5/linux build/release-0.3.5/tools/cyinstaller-linux/cyinstall out/cyinstaller/linux/v0.3.5
+```
+
+Le même manifeste produit `.run`, `.deb`, archive portable complète et payloads. Aucun dépôt APT n’est ajouté. Le `.deb` se met à jour via le fichier GitHub vérifié, installé localement par APT. / The shared manifest emits .run/.deb installers and complete portable/update assets. No publisher APT repository is added.
+
+Après les deux builds natifs, fusionnez les fichiers et régénérez les métadonnées communes : / After both native builds, merge the assets and regenerate common metadata:
+
+```sh
+python packaging/release.py merge --engine build/release-0.3.5/tools/cyinstaller-win/cyinstall.exe --out out/cyinstaller/v0.3.5 out/cyinstaller/windows/v0.3.5 out/cyinstaller/linux/v0.3.5
+```
+
+Gardez l’ancien setup local Ed25519 0.3.4 pour récupération. Ne le donnez pas comme `--previous` pour forcer un retour de confiance au mode GitHub. Voir le manuel pour la migration par dossier distinct. / Retain the local Ed25519 0.3.4 setup for recovery; never use it to force a trust downgrade. See the manual’s separate-folder migration instructions.
 
 ### macOS
 
@@ -64,12 +86,17 @@ Use Node.js 22+ and regenerate the reader after editing the `.CyDocBuild` source
 
 ```sh
 npm ci --prefix .CyDocBuild
+npm --prefix .CyDocBuild run build
 npm --prefix .CyDocBuild run check
 ```
 
 Ouvrez `Documentation/Documentation.html` dans votre navigateur. Le paquet généré par `cmake --install` inclut le lecteur hors ligne complet.
 
 Open `Documentation/Documentation.html` in a browser. The package produced by `cmake --install` includes the complete offline reader.
+
+Le lecteur est épinglé à CyDoc 0.2.0, commit `9837f81`, via l’archive locale de `.CyDocBuild/vendor/`. `build` et `check` réécrivent tous deux l’export. Les [consignes de maintenance](.CyDocBuild/README.md) décrivent la provenance, les contrôles et le test en navigateur sans interface.
+
+The reader is pinned to CyDoc 0.2.0, commit `9837f81`, through the local archive in `.CyDocBuild/vendor/`. Both `build` and `check` rewrite the export. The [maintenance notes](.CyDocBuild/README.md) cover provenance, checks and headless browser verification.
 
 ## Archiver un paquet local / Archive a local package
 

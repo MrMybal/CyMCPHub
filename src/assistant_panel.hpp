@@ -38,6 +38,9 @@ public:
     void draft_skill(const Server& server);
     void set_context(Json context);
     void poll();
+    bool busy_or_unsaved() const {
+        return chat_.state().busy || !panel_.draft().empty() || !panel_.pending_attachments().empty();
+    }
     void draw(const Options& options);
 };
 

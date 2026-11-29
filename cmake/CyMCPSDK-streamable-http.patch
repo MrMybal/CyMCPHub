@@ -93,3 +93,14 @@
      }
      void server_request(const Json& request, const CallContext& context) {
          auto method = request.at("method").get<std::string>();
+--- a/src/mcp_discovery.cpp
++++ b/src/mcp_discovery.cpp
+@@ -104,7 +104,7 @@
+         } else {
+             info = result.value("serverInfo", Json());
+             protocol = result.value("protocolVersion", std::string());
+-            if (!mcp_http::legacy_version(protocol))
++            if (!mcp_http::legacy_version(protocol) && protocol != "2025-03-26")
+                 return {};
+         }
+         if (!info.is_object())

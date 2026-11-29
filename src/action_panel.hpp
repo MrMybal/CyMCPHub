@@ -30,6 +30,13 @@ class ActionPanel {
 public:
     explicit ActionPanel(std::shared_ptr<Journal> journal) : journal_(std::move(journal)) {}
     ~ActionPanel();
+    bool busy() const {
+        for (const auto& [id, state] : states_) {
+            if (state.pending.valid() && state.pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return true;
+        }
+        return false;
+    }
     void draw(const Server&, const Options&, bool resources);
 };
 

@@ -3,27 +3,30 @@
 
 #pragma once
 
-#include "ui.hpp"
-#include "updates.hpp"
+#include "cyinstaller.hpp"
 #include <future>
 
 namespace hub {
 class UpdatePanel {
 public:
+    explicit UpdatePanel(std::string updated_from);
     ~UpdatePanel();
-    // Polls background work every frame; draws the dialog while `open` is true.
-    void draw(WindowHandle window, bool& open);
-    bool available() const { return update_.has_value(); }
+    bool tick(bool initialized, const Options& options);
+    void draw(bool& open, const Options& options, bool can_exit);
+    bool available() const { return !latest_.empty(); }
 
 private:
-    void check();
+    enum class Request { startup, confirm, automatic, manual, download };
+    void start(Request request, std::vector<std::string> arguments);
+    void complete(const InstallerResult& result, const Options& options);
+
+    CyInstaller engine_;
     cymcp::Cancellation cancellation_;
-    std::future<std::optional<AppUpdate>> checking_;
-    std::future<fs::path> downloading_;
-    std::optional<AppUpdate> update_;
-    fs::path downloaded_;
-    std::string error_;
-    bool checked_ = false, was_open_ = false;
+    std::future<InstallerResult> pending_;
+    Request request_ = Request::startup;
+    cymcp::Clock::time_point next_auto_ = cymcp::Clock::time_point::max();
+    std::string updated_from_, latest_, status_, error_;
+    bool confirm_pending_ = false, ready_ = false, exit_ = false;
 };
 
 void register_update_translations();
