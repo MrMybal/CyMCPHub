@@ -256,7 +256,10 @@ void run_window(HWND window, Arguments arguments) {
 }
 } // namespace hub
 
+#include "trace_session.hpp"
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+    hub::TraceSession trace;
+    CYMCP_INSIGHT_SCOPE("Hub/Desktop/Run");
     try {
         int argc = 0;
         auto** argv = CommandLineToArgvW(GetCommandLineW(), &argc);

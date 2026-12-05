@@ -1,4 +1,8 @@
-# CyMCPHub 0.3.5
+# CyMCPHub 0.3.6
+
+- Code Mode est compilé et activé par défaut, avec un interpréteur JavaScript embarqué et une option de désactivation.
+- L’index documentaire livré est activé par défaut ; son guide IA et son manuel bilingue complet sont lus à la demande, y compris depuis une copie portable déplacée.
+- ToolGateway apporte les schémas différés, les comptes par catégorie et le grep natif paginé sans rejouer les commandes.
 
 - Les installateurs Windows/Linux et les archives portables autonomes utilisent le mode GitHub explicite avec HTTPS et SHA-256, sans signature Ed25519 annoncée. Le démarrage à l’ouverture de session se règle dans Réglages.
 
@@ -8,7 +12,7 @@
 - Aperçu Markdown des Skills collectés et filtre des connecteurs à vérifier dans l’inventaire.
 
 - CyInstaller gère les mises à jour Windows/Linux en mode GitHub, les recherches en arrière-plan, la confirmation du démarrage et le retour arrière.
-- CyMCPSDK 0.7.5 apporte l’annonce MCP locale et quatre profils d’accès.
+- CyMCPSDK 0.8.0 conserve l’annonce MCP locale, les quatre profils d’accès et la compatibilité HTTP du Hub.
 - Installation Windows par utilisateur avec raccourci du menu Démarrer et désinstallation.
 
 - Inventaire des serveurs MCP HTTP locaux et stdio configurés, regroupés par nom de connecteur.

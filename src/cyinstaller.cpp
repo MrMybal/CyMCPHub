@@ -41,6 +41,10 @@ std::string relaunch_arguments(const Options& options) {
     auto arguments = "--workspace " + quote_argument(cymcp::path_utf8(options.workspace));
     if (!options.extra_config.empty()) arguments += " --config " + quote_argument(cymcp::path_utf8(options.extra_config));
     if (!options.scan_ports) arguments += " --no-port-scan";
+    arguments += options.code_mode ? " --code-mode" : " --no-code-mode";
+    if (!options.documentation_index.empty())
+        arguments += " --documentation-index " + quote_argument(cymcp::path_utf8(options.documentation_index));
+    else arguments += " --no-documentation";
     return arguments;
 }
 

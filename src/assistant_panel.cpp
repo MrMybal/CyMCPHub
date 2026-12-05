@@ -5,6 +5,7 @@
 #include "skills.hpp"
 #include "platform.hpp"
 #include "ui_kit.hpp"
+#include "tool_access.hpp"
 
 #include <cyui/Core.h>
 #include <algorithm>
@@ -22,16 +23,23 @@ Json schema(Json properties, Json required = Json::array()) {
 std::shared_ptr<const cymcp::Registry> assistant_tools(const std::optional<Server>& target, const Options& options,
         const std::shared_ptr<Journal>& journal, const std::shared_ptr<AssistantContext>& ui_context = {}) {
     auto commands = std::make_shared<cymcp::Registry>(cymcp::Policy::allow_all());
+    const auto add = [&](cymcp::Operation operation) {
+        auto canonical = operation;
+        const auto separator = canonical.name.find('_');
+        if (separator != std::string::npos) canonical.name[separator] = '.';
+        commands->add(std::move(canonical));
+        commands->add(std::move(operation));
+    };
     const Json output = {{"type", "object"}};
     const Json text = {{"type", "string"}};
-    if (ui_context) commands->add({"hub_context", "Read the current tab and selected item in the main CyMCPHub window.",
+    if (ui_context) add({"hub_context", "Read the current tab and selected item in the main CyMCPHub window.",
         schema(Json::object()), output, true, [ui_context](const Json&, const cymcp::CallContext&) {
             std::lock_guard lock(ui_context->mutex);
             return ui_context->value;
         }, {}});
-    if (!target) return commands;
+    if (!target) return make_tool_access(commands, options).tools;
     auto session = std::make_shared<McpActions>(*target, options, journal);
-    commands->add({"connector_tools", "Find tools and their JSON input schemas on the MCP connector selected by the user.",
+    add({"connector_tools", "Find tools and their JSON input schemas on the MCP connector selected by the user.",
         schema({{"query", text}, {"offset", {{"type", "integer"}, {"minimum", 0}}}}), output, true,
         [session](const Json& args, const cymcp::CallContext& context) {
             const auto query = group_key(args.value("query", std::string{}));
@@ -48,19 +56,19 @@ std::shared_ptr<const cymcp::Registry> assistant_tools(const std::optional<Serve
             if (offset < total && page.size() < total - offset) result["nextOffset"] = offset + page.size();
             return result;
         }, {}});
-    commands->add({"connector_call", "Call a tool on the selected MCP connector when requested by the user. Look up the schema first.",
+    add({"connector_call", "Call a tool on the selected MCP connector when requested by the user. Look up the schema first.",
         schema({{"tool", text}, {"arguments", {{"type", "object"}}}}, {"tool"}), output, false,
         [session](const Json& args, const cymcp::CallContext& context) {
             return Json{{"result", session->call(args.at("tool"), args.value("arguments", Json::object()), context.cancellation)}};
         }, {}});
-    commands->add({"connector_save_skill", "Save a user-requested SKILL.md for the selected connector. Use YAML name and description, "
+    add({"connector_save_skill", "Save a user-requested SKILL.md for the selected connector. Use YAML name and description, "
                    "and describe workflows using the connector's actual tools and parameters.",
         schema({{"markdown", {{"type", "string"}, {"maxLength", 262144}}}}, {"markdown"}), output, false,
         [id = target->id](const Json& args, const cymcp::CallContext& context) {
             context.cancellation.check();
             return save_skill(id, args.at("markdown")).to_json();
         }, {}});
-    return commands;
+    return make_tool_access(commands, options).tools;
 }
 } // namespace
 
@@ -164,7 +172,8 @@ void AssistantPanel::connect(const cymcp::DiscoveredConnection& provider, const 
         connection.automatic_model = true;
         const auto target_id = target_ ? target_->id : std::string{};
         connection.provider.tools = assistant_tools(target_, options, journal_, context_);
-        connection.system_prompt = "You are the assistant inside CyMCPHub. Call hub_context when helping the user with the current "
+        connection.system_prompt = "You are the assistant inside CyMCPHub. Search using cy_tools_search, load only needed schemas "
+                                   "with cy_tools_describe and invoke with cy_tools_call. Call hub_context when helping with the current "
                                    "tab or item. If a connector was attached, use connector_tools to inspect it and connector_call to "
                                    "run an action requested by the user. Save a skill only when the user asked you to create one.";
         chat_.open(std::move(connection));

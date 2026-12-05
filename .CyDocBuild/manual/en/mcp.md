@@ -4,7 +4,7 @@ title: MCP connection and tools
 description: Connect another AI client over stdio or local Streamable HTTP.
 section: Using CyMCPHub
 order: 4
-revision: 3
+revision: 5
 kind: guide
 parent: welcome
 previous: inventory#actions
@@ -33,11 +33,13 @@ For **HTTP**, open **AI setup → MCP service (HTTP)**, choose the port and acce
 
 The copied HTTP configuration includes an Authorization header only when the profile requires it. Keep that configuration private. All profiles expose public identity metadata at `/.well-known/cymcp`.
 
-After saving the configuration, reconnect or reload the client and ask it to list the Hub's tools. **Success:** it exposes `mcp_list` and `mcp_catalog`. If it cannot connect, follow [Client connection checks](doc:troubleshooting#client).
+After saving the configuration, reconnect or reload the client. **Success:** it exposes `cy_tools_search`, `cy_tools_describe`, `cy_tools_call`, `cy_resources_read` and `cy_resources_grep`. Discover `mcp.list` and `mcp.catalog`, load their schemas, then invoke them through `cy_tools_call`. If it cannot connect, follow [Client connection checks](doc:troubleshooting#client).
 
 Both executables accept `--workspace <directory>` and `--config <file>`. Use `--no-port-scan` to disable TCP discovery. The server also supports `--list` to print a JSON snapshot and exit.
 
 ## Public tools {#tools}
+
+The table below retains the historical names. Call them through `cy_tools_call({name,arguments})`. Canonical names use dots: `mcp.list`, `mcp.catalog`, `mcp.get`, `mcp.annotate`, `mcp.tools`, `mcp.call`, `mcp.resources`, `mcp.read_resource`, `mcp.disconnect`, `diagnostics.journal`, `skills.list`, `skills.read`, `skills.collect`, `skills.import`, `skills.save` and `sdk.scan`. Both forms have identical schemas and permissions. Historical names appear in `general` and are counted as aliases.
 
 Read-only profiles still allow listing schemas and reading resources; they block `mcp_call`, annotations, Skill collection/import/save and `mcp_disconnect`. A read operation such as `mcp_tools` may start a dedicated stdio session. The profile's read-only classification does not mean that every upstream request is free of side effects.
 
@@ -58,6 +60,8 @@ Read-only profiles still allow listing schemas and reading resources; they block
 
 ## Run your first query {#tools-example}
 
+First call `cy_tools_search({view:"categories"})` for category names and function counts. Use `cy_tools_search({category:"mcp",query:"catalog"})` to search names and descriptions without receiving every schema. Load just the needed schema with `cy_tools_describe({name:"mcp.catalog"})`. If `nextCursor` is returned, repeat the same filters with that cursor. In the steps below, invoke the named operation through `cy_tools_call`.
+
 **Goal:** obtain a tool catalogue without calling a downstream tool. Complete the connection above first. The example name `notes` is a search term; use a name from your inventory or omit `query`.
 
 ```steps
@@ -73,3 +77,35 @@ This graph links the inspection sequence to the reference above. Calling a tool 
 ```
 
 If the list or schemas are missing, see [Troubleshoot MCP connections](doc:troubleshooting#inventory).
+
+## Filter a large result {#result-grep}
+
+Pass `grep` when invoking a command:
+
+```json
+{"name":"cy_tools_call","arguments":{"name":"mcp.catalog","arguments":{},"grep":{"text":"description","ignore_case":true,"limit":10,"context_lines":1}}}
+```
+
+The command runs once. The SDK keeps the complete result and returns matching lines with context, a `resource.uri` and possibly `nextCursor`. To continue, call `cy_resources_grep` with that URI, cursor and exactly the same grep options. Do not execute the command again for another page. Matching is literal, with ASCII case folding; `limit` is 1–100 and context is 0–5 lines. Results expire after five minutes and cursors after 60 seconds. A `ResultFilterFailed` error means the command already finished; do not retry a write automatically. This filter works with both gateway modes and needs no external executable.
+
+## Optional Code Mode {#code-mode}
+
+Code Mode is enabled by default in distributed builds. It adds `cy_tools_execute`; `--no-code-mode` keeps the five discovery tools, and `--code-mode` enables it again. A build compiled with `CYMCP_BUILD_CODE_MODE=OFF` remains usable without the interpreter. Code Mode runs inside the Hub and keeps intermediate values there:
+
+```js
+const listed = await tools.call('mcp.list', {query: input.query});
+const names = [];
+for (const server of listed.servers) {
+  const item = await tools.call('mcp.get', {id: server.id});
+  names.push(item.name);
+}
+return names;
+```
+
+Pass this function body as `code` and an object such as `{"query":"notes"}` as `input`. The response contains only `result` and the completed `calls` count, or a retained resource for a large result. Existing access rules and cancellation still apply. A later error does not undo earlier actions. No Node.js, shell or JavaScript helper process is needed.
+
+## Optional documentation index {#documentation}
+
+The documentation index is enabled by default in both executables. The bundled `examples/documentation.json` is located relative to the executable, including after moving a portable copy. Use `cy_tools_search({view:"documentation"})`, with `kind:"ai"` or `kind:"app"` filters. The index exposes an agent guide and the full bilingual CyDoc manual as explicitly registered resources. Their contents are read only when requested. Read entries marked `readable:true` with `cy_resources_read`; follow `firstUri` and `nextUri` for large documents, or grep their URI.
+
+The JSON index is configurable with `--documentation-index FILE` or `CYMCP_HUB_DOCUMENTATION_INDEX`. Each entry has `id`, `title`, `uri`, optional `kind`, `format`, `mime_type`, `description`, `language` and `version`. An optional `path`, relative to the index file, authorizes that exact file as a readable resource. Files are loaded only when read, with a 16 MiB limit, then held as an immutable snapshot. Restart the service after changing documents. Without `path`, the entry is a link only: the SDK does not download it. CyDoc, Markdown, HTML, PDF, OpenAPI and custom format labels are supported as metadata; the index does not convert formats. `--no-documentation` or `enabled:false` disables the index.

@@ -27,8 +27,10 @@ static int check(const std::vector<std::string>& arguments) {
             if (!rejected) throw std::runtime_error("Escaping portable receipt was accepted.");
             hub::fs::remove_all(root);
             if (hub::CyInstaller({}).managed()) throw std::runtime_error("No root cannot be a managed install.");
-            const auto relaunch = hub::parse_arguments({"CyMCPHub", "--cy-updated-from", "0.3.3", "--no-port-scan", "--tray"});
-            if (relaunch.updated_from != "0.3.3" || relaunch.options.scan_ports || !relaunch.tray)
+            const auto relaunch = hub::parse_arguments({"CyMCPHub", "--cy-updated-from", "0.3.3", "--no-port-scan", "--tray",
+                "--no-code-mode", "--no-documentation"});
+            if (relaunch.updated_from != "0.3.3" || relaunch.options.scan_ports || !relaunch.tray ||
+                relaunch.options.code_mode || !relaunch.options.documentation_index.empty())
                 throw std::runtime_error("CyInstaller relaunch arguments were not restored.");
             return 0;
         }
@@ -40,7 +42,8 @@ static int check(const std::vector<std::string>& arguments) {
             return 0;
         }
         cymcp::Cancellation cancel;
-        cancel.deadline = cymcp::Clock::now() + std::chrono::seconds(40);
+        // Native updates flush the payload and its backup before committing receipts.
+        cancel.deadline = cymcp::Clock::now() + std::chrono::seconds(120);
         auto result = installer.run({arguments.begin() + 2, arguments.end()}, cancel);
         std::cout << result.event.dump() << '\n';
         return result.code;

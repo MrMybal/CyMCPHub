@@ -93,6 +93,8 @@ def check(executable, root, port):
 
     with TestProcess(command, env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding='utf-8') as hub:
         def send(method, params, id=None):
+            if method == 'tools/call' and not params['name'].startswith('cy_'):
+                params = {'name': 'cy_tools_call', 'arguments': params}
             request = {'jsonrpc': '2.0', 'method': method, 'params': params}
             if id is not None:
                 request['id'] = id

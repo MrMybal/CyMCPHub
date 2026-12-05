@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 cmake_minimum_required(VERSION 3.24)
-project(CyMCPHub VERSION 0.3.5 LANGUAGES CXX)
+project(CyMCPHub VERSION 0.3.6 LANGUAGES CXX)
 set(CYMCP_HUB_TEST_VERSION "" CACHE STRING "Override application version for a local update rehearsal")
 if(CYMCP_HUB_TEST_VERSION)
     set(PROJECT_VERSION "${CYMCP_HUB_TEST_VERSION}")
@@ -39,10 +39,12 @@ set(CYMCP_BUILD_CHAT_UI ON)
 set(CYMCP_BUILD_LOCAL OFF CACHE BOOL "")
 set(CYMCP_BUILD_TESTS OFF CACHE BOOL "")
 set(CYMCP_BUILD_EXAMPLES OFF CACHE BOOL "")
+option(CYMCP_BUILD_CODE_MODE "Build the embedded Code Mode used by CyMCPHub by default" ON)
 
 FetchContent_Declare(CyUI GIT_REPOSITORY https://github.com/MrMybal/CyUI.git
     GIT_TAG 1e9ed1f5fb6981fb54644184766c44a3cb93691e)
-set(cymcpsdk_revision 35d2d4fd85982d3d0ba278594e85fa37f325b4f2)
+# 0.8.0, including the upstream HTTP idle-timeout fix for parallel requests.
+set(cymcpsdk_revision 721df76c33e49d7d7b05bb55dc388e2b2207184b)
 set(cymcpsdk_repository https://github.com/MrMybal/CyMCPSDK.git)
 get_filename_component(cymcpsdk_local_repository "${CMAKE_CURRENT_SOURCE_DIR}/../CyMCPSDK" ABSOLUTE)
 if(EXISTS "${cymcpsdk_local_repository}/.git")
@@ -65,10 +67,13 @@ FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlp
     GIT_TAG 30172438cee64926dc41fdd9c11fb3ba5b2ba9de)
 FetchContent_MakeAvailable(CyUI CyMCPSDK tomlplusplus)
 
-add_library(hub_catalog STATIC src/catalog.cpp src/sdk_scan.cpp src/mcp_actions.cpp src/journal.cpp src/app_settings.cpp
+add_library(hub_catalog STATIC src/tool_access.cpp src/catalog.cpp src/sdk_scan.cpp src/mcp_actions.cpp src/journal.cpp src/app_settings.cpp
     src/hub_service.cpp src/resident_service.cpp src/skills.cpp src/platform_common.cpp src/cyinstaller.cpp)
 target_compile_definitions(hub_catalog PUBLIC CYMCP_HUB_VERSION="${PROJECT_VERSION}")
-target_link_libraries(hub_catalog PUBLIC CyMCP::MCP PRIVATE tomlplusplus::tomlplusplus)
+target_link_libraries(hub_catalog PUBLIC CyMCP::MCP CyMCP::Insight PRIVATE tomlplusplus::tomlplusplus)
+if(CYMCP_BUILD_CODE_MODE)
+    target_link_libraries(hub_catalog PUBLIC CyMCP::CodeMode)
+endif()
 if(WIN32)
     target_sources(hub_catalog PRIVATE src/windows_inventory.cpp)
     target_link_libraries(hub_catalog PRIVATE iphlpapi ws2_32 wbemuuid ole32 oleaut32 shell32 advapi32 crypt32)
@@ -79,11 +84,22 @@ endif()
 add_executable(CyMCPHubMcp src/mcp_main.cpp)
 target_link_libraries(CyMCPHubMcp PRIVATE hub_catalog)
 
+# The default documentation index is relative to each executable, never its cwd.
+# Keep the build tree usable as well as installed and moved portable copies.
+add_custom_target(hub_runtime_documentation
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Documentation"
+        "$<TARGET_FILE_DIR:CyMCPHubMcp>/Documentation"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/examples"
+        "$<TARGET_FILE_DIR:CyMCPHubMcp>/examples"
+    VERBATIM)
+add_dependencies(CyMCPHubMcp hub_runtime_documentation)
+
 set(imgui_dir "${cyui_SOURCE_DIR}/third_party/imgui")
 set(branding_dir "${CMAKE_CURRENT_SOURCE_DIR}/assets/branding")
 add_executable(CyMCPHub WIN32 MACOSX_BUNDLE src/ui.cpp src/ui_kit.cpp src/action_panel.cpp src/assistant_panel.cpp
     src/skill_panel.cpp src/update_panel.cpp)
 target_link_libraries(CyMCPHub PRIVATE hub_catalog CyUI::Core CyUI::DocumentViews CyMCP::ChatUI)
+add_dependencies(CyMCPHub hub_runtime_documentation)
 if(WIN32)
     enable_language(RC)
     configure_file(packaging/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
@@ -140,6 +156,26 @@ foreach(target hub_catalog CyMCPHub CyMCPHubMcp)
     endif()
 endforeach()
 
+foreach(target CyMCPHub CyMCPHubMcp)
+    cymcp_insight_application(${target})
+endforeach()
+if(CYMCP_ENABLE_INSIGHT)
+    if(APPLE)
+        set(insight_runtime_destination CyMCPHub.app/Contents/MacOS)
+    else()
+        set(insight_runtime_destination .)
+    endif()
+    install(FILES "$<TARGET_FILE:CyInsightLib::CyInsightLib>" DESTINATION ${insight_runtime_destination} COMPONENT Hub)
+    install(FILES "${cymcpsdk_SOURCE_DIR}/third_party/cyinsightlib/LICENSE" DESTINATION licenses
+        RENAME CyInsightLib-MIT.txt COMPONENT Hub)
+endif()
+if(CYMCP_BUILD_CODE_MODE)
+    get_target_property(quickjs_sources cymcp_js_engine SOURCES)
+    list(GET quickjs_sources 0 quickjs_first_source)
+    get_filename_component(quickjs_source_directory "${quickjs_first_source}" DIRECTORY)
+    install(FILES "${quickjs_source_directory}/LICENSE" DESTINATION licenses RENAME QuickJS-NG-MIT.txt COMPONENT Hub)
+endif()
+
 add_custom_command(TARGET CyMCPHub POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:CyMCPHub>/licenses"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${cyui_SOURCE_DIR}/LICENSE"
@@ -181,6 +217,10 @@ else()
 endif()
 install(FILES LICENSE CHANGELOG.md README.md README.fr.md BUILD.md VERSION.md VERSION.fr.md DESTINATION . COMPONENT Hub)
 install(DIRECTORY Documentation DESTINATION . COMPONENT Hub)
+install(DIRECTORY examples DESTINATION . COMPONENT Hub)
+if(APPLE)
+    install(DIRECTORY Documentation examples DESTINATION CyMCPHub.app/Contents/MacOS COMPONENT Hub)
+endif()
 install(DIRECTORY .cyinstaller/licenses/ DESTINATION licenses/CyInstaller COMPONENT Hub)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/.CyDocBuild/assets/cymcphub-logo.png" DESTINATION assets COMPONENT Hub)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/.CyDocBuild/assets/cymcphub-logo.png" DESTINATION assets COMPONENT Hub)
@@ -188,6 +228,15 @@ install(FILES "${branding_dir}/cymcphub.ico" DESTINATION assets COMPONENT Hub)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(CyMCPHubGatewayTest tests/gateway_check.cpp)
+    target_include_directories(CyMCPHubGatewayTest PRIVATE src)
+    target_link_libraries(CyMCPHubGatewayTest PRIVATE hub_catalog)
+    if(CYMCP_ENABLE_INSIGHT)
+        target_link_libraries(CyMCPHubGatewayTest PRIVATE CyInsightLib::Trace)
+    endif()
+    target_compile_features(CyMCPHubGatewayTest PRIVATE cxx_std_20)
+    add_test(NAME gateway_check COMMAND CyMCPHubGatewayTest)
+    set_tests_properties(gateway_check PROPERTIES TIMEOUT 45)
     add_executable(CyMCPHubInstallerTest tests/cyinstaller_check.cpp)
     target_include_directories(CyMCPHubInstallerTest PRIVATE src)
     target_link_libraries(CyMCPHubInstallerTest PRIVATE hub_catalog)
@@ -209,6 +258,13 @@ if(BUILD_TESTING)
     set_tests_properties(resident_mcp_check PROPERTIES TIMEOUT 90)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        set(gateway_stdio_options)
+        if(CYMCP_BUILD_CODE_MODE)
+            list(APPEND gateway_stdio_options --code-mode)
+        endif()
+        add_test(NAME gateway_stdio COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/gateway_stdio.py"
+            "$<TARGET_FILE:CyMCPHubMcp>" ${gateway_stdio_options})
+        set_tests_properties(gateway_stdio PROPERTIES TIMEOUT 60)
         add_test(NAME http_compatibility COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/http_compatibility.py"
             "$<TARGET_FILE:CyMCPHubMcp>")
         set_tests_properties(http_compatibility PROPERTIES TIMEOUT 75)

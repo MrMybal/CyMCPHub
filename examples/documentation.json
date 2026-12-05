@@ -1,0 +1,25 @@
+{
+  "enabled": true,
+  "entries": [
+    {
+      "id": "ai-guide",
+      "title": "CyMCPHub agent guide",
+      "uri": "hub://documentation/ai",
+      "kind": "ai",
+      "format": "markdown",
+      "mime_type": "text/markdown",
+      "language": "en",
+      "path": "../Documentation/AgentGuide.md"
+    },
+    {
+      "id": "app-manual",
+      "title": "Complete CyMCPHub manual, English and French",
+      "uri": "hub://documentation/manual",
+      "kind": "app",
+      "format": "cydoc",
+      "mime_type": "application/json",
+      "description": "Exported CyDoc manifest with all page text, routes and headings. Read its resource chunks or grep this URI.",
+      "path": "../Documentation/DocData/manifest.json"
+    }
+  ]
+}

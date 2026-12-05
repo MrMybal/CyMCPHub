@@ -1481,6 +1481,11 @@ private:
             args.push_back(cymcp::path_utf8(options_.extra_config));
         }
         if (!options_.scan_ports) args.push_back("--no-port-scan");
+        args.push_back(options_.code_mode ? "--code-mode" : "--no-code-mode");
+        if (!options_.documentation_index.empty()) {
+            args.push_back("--documentation-index");
+            args.push_back(cymcp::path_utf8(options_.documentation_index));
+        } else args.push_back("--no-documentation");
         auto config = http ? resident_.configuration() :
             Json({{"mcpServers", {{"cymcphub", {{"command", app_mcp_path()}, {"args", args}}}}}});
         auto displayed = config;

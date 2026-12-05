@@ -6,6 +6,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const config = JSON.parse(await read('./cydoc.config.json'));
 // Application-owned shell; keep CyDoc's classic-script bootstrap and reader root.
 await copyFile(new URL('./reader.html', import.meta.url), new URL('../Documentation/Documentation.html', import.meta.url));
+await copyFile(new URL('./AgentGuide.md', import.meta.url), new URL('../Documentation/AgentGuide.md', import.meta.url));
 const cmake = await read('../CMakeLists.txt');
 assert.equal(config.version, cmake.match(/^project\(CyMCPHub VERSION (\S+) /m)?.[1]);
 const data = '../Documentation/DocData';

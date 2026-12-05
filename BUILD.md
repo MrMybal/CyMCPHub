@@ -1,6 +1,29 @@
 # Compiler CyMCPHub / Build CyMCPHub
 
-Git, Python 3.11 ou plus récent pour les tests et le paquetage, et CMake 3.24 ou plus récent sont nécessaires. CMake récupère les versions épinglées de CyUI, CyMCPSDK et des autres bibliothèques. Pour CyMCPSDK 0.7.5, CMake utilise le dépôt voisin `../CyMCPSDK` s’il contient la révision `35d2d4fd85982d3d0ba278594e85fa37f325b4f2`, puis se rabat sur GitHub si nécessaire. Le correctif Streamable HTTP du projet s’applique à la copie de compilation.
+Git, Python 3.11 ou plus récent pour les tests et le paquetage, et CMake 3.24 ou plus récent sont nécessaires. CMake récupère les versions épinglées de CyUI, CyMCPSDK et des autres bibliothèques. CyMCPSDK 0.8.0 est épinglé à `721df76c33e49d7d7b05bb55dc388e2b2207184b`, qui comprend le correctif amont des délais HTTP lors de tests en parallèle. Le dépôt voisin `../CyMCPSDK` est utilisé s’il contient cette révision, sinon GitHub. Le patch de compatibilité du Hub reste appliqué à la copie de compilation : protocole client 2025-03-26, notifications HTTP 204, refus HTTP avec identifiant RPC incorrect, mesures HTTP et diagnostic Codex expurgé.
+
+## Options SDK / SDK options
+
+La découverte via ToolGateway est toujours active. Les schémas sont chargés à la demande ; catégories et grep natif paginé fonctionnent sans Code Mode. / ToolGateway discovery is always active. Schemas load on demand; categories and native paginated grep work without Code Mode.
+
+| Configuration | Effet / Effect |
+| --- | --- |
+| `-DCYMCP_BUILD_CODE_MODE=ON` | Activé par défaut. Compile et lie `CyMCP::CodeMode`, QuickJS-NG statique, C11 requis ; `OFF` reste pris en charge. / Enabled by default; build and link the embedded interpreter, requiring C11. `OFF` remains supported. |
+| `--code-mode` / `--no-code-mode` | `cy_tools_execute` est activé par défaut si le module est compilé. Erreur explicite si on l’exige sans module. / Enabled by default when compiled; explicit error if requested without the module. |
+| `-DCYMCP_QUICKJS_SOURCE_DIR=/path/quickjs` | Source locale optionnelle ; sinon commit SDK figé `d7215b0ad3fc2c562e8317fd9bca058fd4863804`. / Optional offline interpreter sources. |
+| `--documentation-index FILE` / `--no-documentation` | L’index livré est activé par défaut et trouvé à côté de l’exécutable ; ces options le remplacent ou le désactivent. Contenu lu à la demande. / Bundled index enabled by default, relative to the executable; override or disable it. Bodies load lazily. |
+| `CYMCP_HUB_DOCUMENTATION_INDEX` | Même chemin de configuration ; l’argument CLI est prioritaire. / Same configuration path; the CLI flag takes precedence. |
+| `-DCYMCP_ENABLE_INSIGHT=ON` | Runtime partagé CyInsightLib 0.1.1, commit SDK figé `bc844721f2c1be0d037cc506be4f7d0d921329a4`. / Shared tracing runtime. |
+| `CYMCP_HUB_TRACE_FILE` | Capture optionnelle possédée par l’application, avant ses workers et après leur arrêt. / Application-owned capture around producer lifetimes. |
+| `-DFETCHCONTENT_SOURCE_DIR_CYINSIGHTLIB=/path/source` | Surcharge locale explicite. `CYMCP_INSIGHT_FETCH=OFF` exige cette source ou un package partagé compatible. / Explicit local override, or use an ABI-compatible shared installed package. |
+
+Sans instrumentation, aucune dépendance CyInsight n’est téléchargée ni chargée. Les traces utilisent des noms statiques et ne contiennent pas les arguments, scripts, liens ou résultats. Les paquets installés incluent le runtime partagé lorsqu’il est activé et les notices QuickJS/CyInsight nécessaires. / Disabled tracing has no runtime dependency. Static trace names exclude application payloads; installed packages include the enabled shared runtime and licence notices.
+
+Le Hub cible Windows, Linux et macOS. Les nouvelles capacités Core/CodeMode sont portables sur Android, mais le Hub de bureau et ses transports ne constituent pas une application Android : aucun port Android n’est ajouté implicitement. / The Hub targets Windows, Linux and macOS. Core/CodeMode support Android independently; the desktop Hub is not an Android application.
+
+Codex app-server et les API reçoivent les gateways comme outils dynamiques. Les CLI sans cette capacité (codex-exec, Claude Code, ACP) utilisent leur configuration MCP native vers le serveur stdio ou le service HTTP du Hub, avec le profil d’accès choisi. / Use dynamic tools for app-server/API connections and native MCP for CLI adapters without dynamic tool support.
+
+Pour vérifier les deux variantes, configurez deux dossiers distincts avec `CYMCP_BUILD_CODE_MODE=ON` et `OFF`, compilez, puis exécutez `ctest --test-dir <build> -C Release --parallel 4 --output-on-failure --no-tests=error`. `gateway_check` couvre les schémas, politiques, annulations, catégories, grep paginé sans rejeu et documentation différée ; `gateway_stdio` exerce les API réelles et leur enchaînement. / Build both variants separately and run the suites in parallel, including real stdio API chains.
 
 ### Windows
 
@@ -22,7 +45,7 @@ Téléchargez les moteurs de la release CyInstaller indiquée dans `.cyinstaller
 Lancez le paquetage dans une invite développeur x64 Visual Studio. / Run packaging from a Visual Studio x64 Developer PowerShell or command prompt.
 
 ```powershell
-./Build-Installer.ps1 -BuildDirectory build/release-0.3.5/windows -CMake /chemin/vers/cmake.exe -CyInstaller build/release-0.3.5/tools/cyinstaller-win/cyinstall.exe
+./Build-Installer.ps1 -BuildDirectory build/release-0.3.6/windows -CMake /chemin/vers/cmake.exe -CyInstaller build/release-0.3.6/tools/cyinstaller-win/cyinstall.exe
 ```
 
 Le script vérifie aussi les empreintes des binaires du moteur, compile les sources et produit les distributions natives et portables. Il embarque les DLL redistribuables Visual C++ trouvées dans Visual Studio. Le manifeste commun utilise explicitement `signing.mode: github` : aucune clé, aucun paramètre `--key`, aucune signature Ed25519. / The script verifies the engine, builds the app and emits installed and portable distributions with the redistributable Visual C++ DLLs. GitHub mode uses no signing key or Ed25519 signature.
@@ -48,7 +71,7 @@ cmake --install build --component Hub --prefix stage
 Compilez sous Ubuntu 24.04 x64 (WSL existant possible), avec le moteur Linux x64 vérifié. / Build on Ubuntu 24.04 x64, including an existing WSL distribution, using the verified Linux x64 engine.
 
 ```sh
-sh Build-Installer.sh build/release-0.3.5/linux build/release-0.3.5/tools/cyinstaller-linux/cyinstall out/cyinstaller/linux/v0.3.5
+sh Build-Installer.sh build/release-0.3.6/linux build/release-0.3.6/tools/cyinstaller-linux/cyinstall out/cyinstaller/linux/v0.3.6
 ```
 
 Le même manifeste produit `.run`, `.deb`, archive portable complète et payloads. Aucun dépôt APT n’est ajouté. Le `.deb` se met à jour via le fichier GitHub vérifié, installé localement par APT. / The shared manifest emits .run/.deb installers and complete portable/update assets. No publisher APT repository is added.
@@ -56,7 +79,7 @@ Le même manifeste produit `.run`, `.deb`, archive portable complète et payload
 Après les deux builds natifs, fusionnez les fichiers et régénérez les métadonnées communes : / After both native builds, merge the assets and regenerate common metadata:
 
 ```sh
-python packaging/release.py merge --engine build/release-0.3.5/tools/cyinstaller-win/cyinstall.exe --out out/cyinstaller/v0.3.5 out/cyinstaller/windows/v0.3.5 out/cyinstaller/linux/v0.3.5
+python packaging/release.py merge --engine build/release-0.3.6/tools/cyinstaller-win/cyinstall.exe --out out/cyinstaller/v0.3.6 out/cyinstaller/windows/v0.3.6 out/cyinstaller/linux/v0.3.6
 ```
 
 Gardez l’ancien setup local Ed25519 0.3.4 pour récupération. Ne le donnez pas comme `--previous` pour forcer un retour de confiance au mode GitHub. Voir le manuel pour la migration par dossier distinct. / Retain the local Ed25519 0.3.4 setup for recovery; never use it to force a trust downgrade. See the manual’s separate-folder migration instructions.
@@ -83,7 +106,7 @@ Le workflow manuel [Native packages](https://github.com/MrMybal/CyMCPHub/blob/ma
 Réutilisez le payload normal d’une release vérifiée pour corriger les métadonnées ou la documentation sans recompiler l’application. La version applicative, les exécutables et leurs dépendances sont conservés. Le moteur doit correspondre à l’OS courant ; utilisez le WSL existant pour Linux. Les rapports restent hors des livrables. / Reuse a verified release's normal payload for packaging or documentation corrections without recompiling. Application version, executables and runtime dependencies remain unchanged. Use the native engine on each OS, including existing WSL for Linux, and keep reports outside deliverables.
 
 ```sh
-python packaging/release.py repack --from-release out/cyinstaller/v0.3.5 --engine /path/to/native/cyinstall --out out/repack/native --report build/repack/native-report.json
+python packaging/release.py repack --from-release out/cyinstaller/v0.3.6 --engine /path/to/native/cyinstall --out out/repack/native --report build/repack/native-report.json
 ```
 
 Régénérez d’abord le manuel, produisez les deux sorties natives, puis fusionnez-les avec la commande `merge` ci-dessus. Vérifiez les binaires réutilisés, les installateurs, les destinations par défaut/personnalisées et les sommes avant de remplacer les fichiers de la release existante. Le dossier final proposé est `CyMCPHub`, avec emplacement personnalisé autorisé. Une installation déjà présente garde son emplacement ; le [manuel](Documentation/Documentation.html#/fr/desktop/install-location) décrit la désinstallation/réinstallation avec conservation des données. / Regenerate the manual, create both native outputs and merge them as above. Verify reused binaries, installers, default/custom destinations and hashes before replacing the existing release assets. The suggested final folder is `CyMCPHub`, with custom destinations enabled. Existing installations keep their location; the [manual](Documentation/Documentation.html#/en/desktop/install-location) explains data-preserving uninstall/reinstall.

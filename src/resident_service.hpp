@@ -5,11 +5,12 @@
 
 #include "app_settings.hpp"
 #include "hub_service.hpp"
+#include "tool_access.hpp"
 #include <cymcp/mcp.hpp>
 
 namespace hub {
 class HubHttpServer {
-    std::shared_ptr<cymcp::Registry> tools_;
+    ToolAccess access_;
     cymcp::McpServer mcp_;
     std::unique_ptr<cymcp::LocalHttpServer> http_;
 public:

@@ -4,8 +4,8 @@ title: Connexion et outils MCP
 description: Connecter un client IA en stdio ou en HTTP Streamable local.
 section: Utiliser CyMCPHub
 order: 4
-revision: 3
-sourceRevision: 3
+revision: 5
+sourceRevision: 5
 kind: guide
 parent: welcome
 previous: inventory#actions
@@ -34,11 +34,13 @@ En **HTTP**, ouvrez **Connexion IA → Service MCP (HTTP)**, choisissez le port 
 
 La configuration HTTP copiée inclut un en-tête Authorization uniquement lorsque le profil l’exige. Conservez-la dans un emplacement privé. Tous les profils exposent les métadonnées publiques d’identité à `/.well-known/cymcp`.
 
-Après avoir enregistré la configuration, reconnectez ou rechargez le client et demandez-lui de lister les outils du Hub. **Réussite :** il expose `mcp_list` et `mcp_catalog`. En cas d’échec, suivez les [vérifications côté client](doc:troubleshooting#client).
+Après avoir enregistré la configuration, reconnectez ou rechargez le client. **Réussite :** il expose `cy_tools_search`, `cy_tools_describe`, `cy_tools_call`, `cy_resources_read` et `cy_resources_grep`. Découvrez `mcp.list` et `mcp.catalog`, chargez leurs schémas, puis appelez-les via `cy_tools_call`. En cas d’échec, suivez les [vérifications côté client](doc:troubleshooting#client).
 
 Les deux exécutables acceptent `--workspace <dossier>` et `--config <fichier>`. Utilisez `--no-port-scan` pour désactiver la découverte TCP. Le serveur accepte aussi `--list` pour afficher l’inventaire en JSON puis quitter.
 
 ## Outils publics {#tools}
+
+Le tableau conserve les noms historiques. Appelez-les via `cy_tools_call({name,arguments})`. Les noms canoniques utilisent des points : `mcp.list`, `mcp.catalog`, `mcp.get`, `mcp.annotate`, `mcp.tools`, `mcp.call`, `mcp.resources`, `mcp.read_resource`, `mcp.disconnect`, `diagnostics.journal`, `skills.list`, `skills.read`, `skills.collect`, `skills.import`, `skills.save` et `sdk.scan`. Les deux formes ont les mêmes schémas et permissions. Les noms historiques apparaissent dans `general` et sont comptés comme alias.
 
 Les profils en lecture seule permettent de lister les schémas et de lire les ressources ; ils bloquent `mcp_call`, les annotations, la collecte, l’importation et l’enregistrement des Skills ainsi que `mcp_disconnect`. Une opération de lecture comme `mcp_tools` peut lancer une session stdio dédiée. Ce classement ne garantit pas l’absence d’effets de bord pour chaque requête au serveur distant.
 
@@ -59,6 +61,8 @@ Les profils en lecture seule permettent de lister les schémas et de lire les re
 
 ## Faire une première requête {#tools-example}
 
+Appelez d’abord `cy_tools_search({view:"categories"})` pour obtenir les catégories et leurs nombres de fonctions. Utilisez `cy_tools_search({category:"mcp",query:"catalog"})` pour rechercher les noms et descriptions sans recevoir tous les schémas. Chargez uniquement le schéma nécessaire avec `cy_tools_describe({name:"mcp.catalog"})`. Si `nextCursor` est présent, reprenez les mêmes filtres avec ce curseur. Dans les étapes ci-dessous, appelez l’opération nommée via `cy_tools_call`.
+
 **Objectif :** obtenir un catalogue d’outils sans appeler d’outil du serveur cible. Terminez d’abord la connexion ci-dessus. Le nom `notes` est un terme de recherche d’exemple ; utilisez un nom de votre inventaire ou omettez `query`.
 
 ```steps
@@ -74,3 +78,35 @@ Ce graphe relie les étapes d’inspection à la référence ci-dessus. L’appe
 ```
 
 Si la liste ou les schémas manquent, consultez [Dépanner les connexions MCP](doc:troubleshooting#inventory).
+
+## Filtrer un résultat volumineux {#result-grep}
+
+Fournissez `grep` lors de l’appel :
+
+```json
+{"name":"cy_tools_call","arguments":{"name":"mcp.catalog","arguments":{},"grep":{"text":"description","ignore_case":true,"limit":10,"context_lines":1}}}
+```
+
+La commande s’exécute une fois. Le SDK conserve le résultat complet et renvoie les lignes trouvées avec leur contexte, `resource.uri` et éventuellement `nextCursor`. Pour continuer, appelez `cy_resources_grep` avec cet URI, ce curseur et exactement les mêmes options de recherche. Ne relancez pas la commande pour obtenir une autre page. La recherche est littérale, avec repli des lettres ASCII ; `limit` vaut 1 à 100 et le contexte 0 à 5 lignes. Les résultats expirent après cinq minutes et les curseurs après 60 secondes. L’erreur `ResultFilterFailed` indique que la commande s’est déjà terminée ; ne rejouez pas une écriture automatiquement. Le filtre fonctionne avec les deux gateways, sans exécutable externe.
+
+## Code Mode optionnel {#code-mode}
+
+Code Mode est activé par défaut dans les versions distribuées. Il expose `cy_tools_execute` ; `--no-code-mode` conserve les cinq outils de découverte et `--code-mode` le réactive. Une version compilée avec `CYMCP_BUILD_CODE_MODE=OFF` reste utilisable sans l’interpréteur. Le JavaScript s’exécute dans le Hub et y conserve les valeurs intermédiaires :
+
+```js
+const listed = await tools.call('mcp.list', {query: input.query});
+const names = [];
+for (const server of listed.servers) {
+  const item = await tools.call('mcp.get', {id: server.id});
+  names.push(item.name);
+}
+return names;
+```
+
+Passez ce corps de fonction dans `code` et un objet comme `{"query":"notes"}` dans `input`. La réponse contient seulement `result` et le nombre d’appels terminés `calls`, ou une ressource conservée si elle est volumineuse. Les règles d’accès et l’annulation restent appliquées. Une erreur ultérieure n’annule pas les actions précédentes. Aucun Node.js, shell ou processus JavaScript auxiliaire n’est nécessaire.
+
+## Index documentaire optionnel {#documentation}
+
+L’index documentaire est activé par défaut dans les deux exécutables. Le fichier livré `examples/documentation.json` est recherché relativement à l’exécutable, y compris après déplacement d’une copie portable. Utilisez `cy_tools_search({view:"documentation"})`, avec les filtres `kind:"ai"` ou `kind:"app"`. L’index expose un guide IA et le manuel CyDoc bilingue complet comme ressources explicitement enregistrées. Leur contenu est lu uniquement à la demande. Lisez les entrées `readable:true` avec `cy_resources_read` ; suivez `firstUri` et `nextUri` pour les documents volumineux, ou recherchez dans leur URI avec le grep.
+
+L’index JSON est configurable avec `--documentation-index FILE` ou `CYMCP_HUB_DOCUMENTATION_INDEX`. Chaque entrée possède `id`, `title`, `uri` et, facultativement, `kind`, `format`, `mime_type`, `description`, `language` et `version`. Un `path` optionnel, relatif au fichier d’index, autorise ce fichier précis comme ressource lisible. Les fichiers sont chargés à la première lecture, avec une limite de 16 Mio, puis conservés comme instantanés immuables. Redémarrez le service après modification des documents. Sans `path`, l’entrée reste un lien : le SDK ne la télécharge pas. CyDoc, Markdown, HTML, PDF, OpenAPI et les étiquettes de format personnalisées sont acceptés comme métadonnées ; l’index ne convertit pas les formats. `--no-documentation` ou `enabled:false` désactive l’index.

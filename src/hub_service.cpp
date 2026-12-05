@@ -160,12 +160,27 @@ std::shared_ptr<cymcp::Registry> make_hub_registry(Options options, std::shared_
     auto read_only = std::make_shared<std::set<std::string>>();
     auto policy = control_mcp_operations
         ? cymcp::Policy([read_only](const cymcp::CallContext& context, const std::string& name, const Json&) {
-            return context.principal != controlled_mcp_principal || read_only->contains(name)
+            const bool controlled = context.principal == controlled_mcp_principal ||
+                context.principal.starts_with(std::string(controlled_mcp_principal) + ':');
+            return !controlled || read_only->contains(name)
                 ? cymcp::Decision::allow : cymcp::Decision::deny;
         })
         : cymcp::Policy::allow_all();
     auto tools = std::make_shared<cymcp::Registry>(std::move(policy));
     const auto add = [&](cymcp::Operation operation) {
+        // Keep the public 0.3.x names as compatibility aliases. Dotted names are
+        // canonical and give ToolGateway explicit, searchable API categories.
+        auto canonical = operation;
+        const auto separator = canonical.name.find('_');
+        if (separator != std::string::npos) canonical.name[separator] = '.';
+        if (canonical.name.starts_with("mcp.list_skills")) canonical.name = "skills.list";
+        else if (canonical.name.starts_with("mcp.read_skill")) canonical.name = "skills.read";
+        else if (canonical.name.starts_with("mcp.save_skill")) canonical.name = "skills.save";
+        else if (canonical.name.starts_with("mcp.collect_skills")) canonical.name = "skills.collect";
+        else if (canonical.name.starts_with("mcp.import_skill")) canonical.name = "skills.import";
+        else if (canonical.name == "mcp.journal") canonical.name = "diagnostics.journal";
+        if (control_mcp_operations && canonical.read_only) read_only->insert(canonical.name);
+        tools->add(std::move(canonical));
         if (control_mcp_operations && operation.read_only) read_only->insert(operation.name);
         tools->add(std::move(operation));
     };

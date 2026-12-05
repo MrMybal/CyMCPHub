@@ -1,21 +1,6 @@
 name: Documentation
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.CyDocBuild/**'
-      - 'Documentation/**'
-      - '.github/workflows/documentation.yml'
-      - 'CMakeLists.txt'
-      - 'src/hub_service.cpp'
-  pull_request:
-    paths:
-      - '.CyDocBuild/**'
-      - 'Documentation/**'
-      - '.github/workflows/documentation.yml'
-      - 'CMakeLists.txt'
-      - 'src/hub_service.cpp'
   workflow_dispatch:
 
 permissions:

@@ -4,8 +4,8 @@ title: Arrière-plan et données
 description: Garder le Hub accessible et retrouver les annotations et Skills.
 section: Utiliser CyMCPHub
 order: 3
-revision: 7
-sourceRevision: 7
+revision: 8
+sourceRevision: 8
 kind: guide
 parent: welcome
 previous: assistant#skills
@@ -36,10 +36,10 @@ L’installateur personnel propose un dossier nommé `CyMCPHub` sous l’emplace
 Avant une migration depuis Inno Setup ou un autre installateur, sauvegardez les données hors du dossier du programme et fermez le Hub, son service d’arrière-plan et son updater. Si la destination est occupée, utilisez le désinstalleur pris en charge par l’ancienne installation en conservant la configuration et les données, puis vérifiez que la cible est disponible avant de lancer le setup hors ligne. Ne contournez pas un dossier occupé en ajoutant un suffixe d’installateur ou en supprimant des fichiers non identifiés. Désactivez l’ancien démarrage à l’ouverture de session et vérifiez la nouvelle installation avant de le réactiver.
 
 1. Dans une installation gérée, ouvrez **Mises à jour → Rechercher une mise à jour**. CyInstaller consulte le canal configuré. La recherche automatique suit l’intervalle du moteur.
-2. Choisissez **Télécharger la mise à jour**. CyInstaller consulte la release du dépôt GitHub public configuré via HTTPS et vérifie l’intégrité SHA-256. La version 0.3.5 utilise explicitement le mode GitHub, sans signature d’éditeur Ed25519.
+2. Choisissez **Télécharger la mise à jour**. CyInstaller consulte la release du dépôt GitHub public configuré via HTTPS et vérifie l’intégrité SHA-256. La version 0.3.6 utilise explicitement le mode GitHub, sans signature d’éditeur Ed25519.
 3. Enregistrez vos modifications et choisissez **Quitter et mettre à jour**. CyInstaller attend la fermeture du Hub et le relance. Après une mise à jour, le moteur suit le bon démarrage et peut proposer de revenir à la version précédente.
 
-Sous Ubuntu 24.04 x64, choisissez le setup `.run` pour une installation personnelle, ou installez le `.deb` téléchargé avec `sudo apt install ./CyMCPHub-0.3.5-linux-x64.deb`. Rendez le `.run` exécutable avant de le lancer. La bibliothèque libcurl du système reste nécessaire. Une mise à jour `.deb` télécharge et vérifie le paquet GitHub, puis confie l’installation du fichier local à APT avec les droits administrateur. Aucun dépôt APT éditeur n’est ajouté. Les deux formats utilisent les mêmes commandes de mise à jour dans l’application. La cible de compilation macOS ne dispose pas des mises à jour CyInstaller.
+Sous Ubuntu 24.04 x64, choisissez le setup `.run` pour une installation personnelle, ou installez le `.deb` téléchargé avec `sudo apt install ./CyMCPHub-0.3.6-linux-x64.deb`. Rendez le `.run` exécutable avant de le lancer. La bibliothèque libcurl du système reste nécessaire. Une mise à jour `.deb` télécharge et vérifie le paquet GitHub, puis confie l’installation du fichier local à APT avec les droits administrateur. Aucun dépôt APT éditeur n’est ajouté. Les deux formats utilisent les mêmes commandes de mise à jour dans l’application. La cible de compilation macOS ne dispose pas des mises à jour CyInstaller.
 
 Les mises à jour en ligne nécessitent une release complète et accessible sans connexion GitHub. Installez une copie portable ou réparez un moteur manquant avec le setup hors ligne. **Réussite :** le Hub redémarre avec la version installée attendue et vos annotations et Skills restent accessibles. Si les mises à jour sont indisponibles, consultez [le dépannage des mises à jour](doc:troubleshooting#updates).
 
@@ -47,7 +47,7 @@ Le setup n’active pas le démarrage à l’ouverture de session par défaut. R
 
 ### Conserver ou changer l’emplacement d’une installation {#install-location}
 
-Les paquets 0.3.5 corrigés conservent les mêmes binaires applicatifs et la même version. Une nouvelle installation propose `CyMCPHub` ; changer cette valeur par défaut ne déplace aucune installation existante, y compris celle installée dans `CyMCPHub-CyInstaller`. Elle peut continuer à fonctionner et à se mettre à jour dans son emplacement actuel. La seule correction du paquetage ne constitue pas une nouvelle version applicative pour la recherche de mises à jour.
+La version 0.3.6 contient des binaires recompilés et est proposée comme mise à jour ordinaire aux installations 0.3.5 en mode GitHub. Une nouvelle installation propose `CyMCPHub` ; cette valeur par défaut ne déplace aucune installation existante, y compris celle installée dans `CyMCPHub-CyInstaller`. Elle peut continuer à fonctionner et à se mettre à jour dans son emplacement actuel tout en conservant ses réglages, annotations et Skills.
 
 Pour déplacer une copie installée, sauvegardez ses données hors des deux dossiers du programme, fermez le Hub et son service d’arrière-plan, puis désactivez le démarrage à l’ouverture de session. Utilisez son désinstalleur normal en conservant la configuration et les données. Une fois son enregistrement retiré normalement et la destination disponible, lancez le setup corrigé avec le même périmètre personnel/machine et choisissez le dossier souhaité. Vérifiez le démarrage, les réglages, les annotations et les Skills, puis réactivez le démarrage à l’ouverture de session si souhaité. Ne renommez pas un dossier installé et ne modifiez pas les reçus ou le registre. Pour un `.deb`, utilisez APT pour retirer/réinstaller le paquet ; son emplacement est fixé par le paquet. Les copies portables suivent la [procédure distincte de déplacement du dossier complet](doc:desktop#portable).
 
@@ -65,7 +65,7 @@ Pour une ancienne portable non gérée, extrayez la nouvelle archive dans un dos
 
 L’installateur local 0.3.4 préparé précédemment utilisait Ed25519. Une installation ayant adopté cette politique refuse un retour au mode GitHub par une mise à jour ordinaire. C’est attendu, même si l’identifiant de l’application reste identique. Les releases publiques jusqu’à la 0.3.3 utilisaient l’ancien installateur.
 
-Sauvegardez le [dossier de données](doc:desktop#data) et fermez l’ancienne copie. Pour une copie installée, utilisez son désinstalleur existant en conservant la configuration et les données, puis installez la 0.3.5 dans un autre dossier vide ; l’ancien enregistrement CyInstaller doit être retiré normalement avant de réutiliser le même identifiant applicatif. Vous pouvez aussi extraire séparément l’archive portable gérée. Réutilisez les chemins des données installées, ou copiez explicitement les données portables dans `UserData`, puis vérifiez la nouvelle version et les données conservées. Gardez la sauvegarde et l’ancien installateur de confiance pour une récupération ; n’effacez et ne modifiez jamais un reçu de confiance pour forcer une mise à jour.
+Sauvegardez le [dossier de données](doc:desktop#data) et fermez l’ancienne copie. Pour une copie installée, utilisez son désinstalleur existant en conservant la configuration et les données, puis installez la 0.3.6 dans un autre dossier vide ; l’ancien enregistrement CyInstaller doit être retiré normalement avant de réutiliser le même identifiant applicatif. Vous pouvez aussi extraire séparément l’archive portable gérée. Réutilisez les chemins des données installées, ou copiez explicitement les données portables dans `UserData`, puis vérifiez la nouvelle version et les données conservées. Gardez la sauvegarde et l’ancien installateur de confiance pour une récupération ; n’effacez et ne modifiez jamais un reçu de confiance pour forcer une mise à jour.
 
 ## Licence de l’application {#license}
 

@@ -4,7 +4,7 @@ title: Background service and data
 description: Keep the Hub available and locate its local annotations and Skills.
 section: Using CyMCPHub
 order: 3
-revision: 7
+revision: 8
 kind: guide
 parent: welcome
 previous: assistant#skills
@@ -35,10 +35,10 @@ The user installer proposes a folder named `CyMCPHub` under the existing per-use
 Before migrating from Inno Setup or another installer, back up the data folder outside the program directory and close the Hub, its background service and updater. If the destination is occupied, use the old installation's supported uninstaller, keeping configuration and data, then check that the destination is available before running the offline setup. Do not bypass an occupied directory by adding an installer suffix or deleting unidentified files. Disable the old sign-in startup entry and verify the new installation before enabling startup again.
 
 1. In a managed installation, use **Updates → Check for updates**. CyInstaller uses the configured channel. Automatic checks follow the engine’s interval.
-2. Select **Download update**. CyInstaller checks the configured public GitHub release over HTTPS and verifies SHA-256 integrity. Version 0.3.5 explicitly uses GitHub mode without an Ed25519 publisher signature.
+2. Select **Download update**. CyInstaller checks the configured public GitHub release over HTTPS and verifies SHA-256 integrity. Version 0.3.6 explicitly uses GitHub mode without an Ed25519 publisher signature.
 3. Save your changes and select **Quit and update**. CyInstaller waits for the Hub to close, then relaunches it. After an update it tracks successful startup and can offer to restore the previous version.
 
-On Ubuntu 24.04 x64, choose the `.run` setup for a user installation, or install the downloaded `.deb` with `sudo apt install ./CyMCPHub-0.3.5-linux-x64.deb`. Make the `.run` executable before launching it. The system's libcurl remains required. A `.deb` update downloads and verifies the GitHub package, then delegates installation of that local file to APT with administrator rights. No publisher APT repository is added. Both formats use the same in-app update controls. The macOS build target has no CyInstaller updates.
+On Ubuntu 24.04 x64, choose the `.run` setup for a user installation, or install the downloaded `.deb` with `sudo apt install ./CyMCPHub-0.3.6-linux-x64.deb`. Make the `.run` executable before launching it. The system's libcurl remains required. A `.deb` update downloads and verifies the GitHub package, then delegates installation of that local file to APT with administrator rights. No publisher APT repository is added. Both formats use the same in-app update controls. The macOS build target has no CyInstaller updates.
 
 Online updates require a complete release that can be downloaded without signing into GitHub. Install a portable copy or repair a missing engine with the offline setup. **Success:** the Hub relaunches with the expected installed version and your annotations and Skills remain available. If updates are unavailable, see [update troubleshooting](doc:troubleshooting#updates).
 
@@ -46,7 +46,7 @@ The setup does not enable sign-in startup by default. Set that preference in **S
 
 ### Keep or change an existing installation's location {#install-location}
 
-The corrected 0.3.5 packages keep the same application binaries and version. New installs propose `CyMCPHub`; changing the default does not move an existing installation, including one previously installed under `CyMCPHub-CyInstaller`. That installation can keep working and updating in its current location. The package correction alone is not a newer application version for the update checker.
+Version 0.3.6 contains rebuilt application binaries and is offered as a normal update to 0.3.5 installations in GitHub mode. New installs propose `CyMCPHub`; this default does not move an existing installation, including one previously installed under `CyMCPHub-CyInstaller`. That installation can keep working and updating in its current location while retaining its settings, annotations and Skills.
 
 To move an installed copy, back up its data outside both program folders, close the Hub and its background service, and disable sign-in startup. Run that installation's normal uninstaller while retaining configuration and data. With its registration removed normally and the destination available, run the corrected setup with the same user/machine scope and choose the desired folder. Verify startup, settings, annotations and Skills, then enable sign-in startup again if desired. Do not rename an installed folder or edit receipts or registry entries. For a `.deb`, use APT for removal/reinstallation; its package-managed location is fixed. Portable copies use the separate [whole-folder move procedure](doc:desktop#portable).
 
@@ -64,7 +64,7 @@ For an older unmanaged portable, extract the new archive into a separate folder.
 
 The previously prepared local 0.3.4 installer used Ed25519. An installation that adopted that policy refuses an ordinary downgrade to GitHub mode. This is expected even when the application ID is unchanged. Public releases through 0.3.3 used the older installer.
 
-Back up the [data folder](doc:desktop#data) and close the old copy. For an installed copy, use its existing uninstaller while retaining configuration and data, then install 0.3.5 into a separate empty directory; the old CyInstaller registration must be removed normally before reusing the same application ID. Alternatively, extract the managed portable archive separately. Reuse the existing installed data paths, or explicitly copy portable data into `UserData`, then verify the new version and retained data. Keep the backup and previous trusted installer for recovery; never erase or edit a trust receipt to force an update.
+Back up the [data folder](doc:desktop#data) and close the old copy. For an installed copy, use its existing uninstaller while retaining configuration and data, then install 0.3.6 into a separate empty directory; the old CyInstaller registration must be removed normally before reusing the same application ID. Alternatively, extract the managed portable archive separately. Reuse the existing installed data paths, or explicitly copy portable data into `UserData`, then verify the new version and retained data. Keep the backup and previous trusted installer for recovery; never erase or edit a trust receipt to force an update.
 
 ## Application licence {#license}
 

@@ -95,8 +95,12 @@ void save_token(std::string& token) {
 
 HubHttpServer::HubHttpServer(Options options, std::shared_ptr<Journal> journal, const std::string& token,
                              cymcp::LocalAccessSettings access)
-    : tools_(make_hub_registry(std::move(options), std::move(journal), access.control_operations)),
-      mcp_(*tools_, "CyMCPHub") {
+    : access_(make_tool_access(make_hub_registry(options, std::move(journal), access.control_operations), options)),
+      mcp_(*access_.tools, "CyMCPHub", [&] {
+          cymcp::McpServerOptions settings;
+          settings.resources = access_.resources;
+          return settings;
+      }()) {
     const auto dispatch = [this](const Json& request, const cymcp::CallContext& context) {
         return mcp_.handle(request, context);
     };
@@ -107,7 +111,7 @@ HubHttpServer::HubHttpServer(Options options, std::shared_ptr<Journal> journal, 
     endpoint.handler = [dispatch, access](const Json& request, const cymcp::CallContext& context) {
         if (!access.control_operations) return dispatch(request, context);
         auto scoped = context;
-        scoped.principal = controlled_mcp_principal;
+        scoped.principal = std::string(controlled_mcp_principal) + ':' + context.principal;
         return dispatch(request, scoped);
     };
     http_ = std::make_unique<cymcp::LocalHttpServer>(token, dispatch, 4, cymcp::provider_message_limit,
@@ -159,6 +163,7 @@ void ResidentService::set_running(bool enabled, const Options& options, const Mc
 void ResidentService::sync_options(const Options& options, const McpServiceSettings& settings) {
     if (!running() || (options.workspace == options_.workspace && options.extra_config == options_.extra_config &&
                        options.scan_ports == options_.scan_ports && settings.port == settings_.port &&
+                       options.code_mode == options_.code_mode && options.documentation_index == options_.documentation_index &&
                        settings.profile == settings_.profile)) return;
     stop();
     set_running(true, options, settings);

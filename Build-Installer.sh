@@ -12,7 +12,7 @@ fi
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 build=$(realpath -e -- "$1")
 engine=$(realpath -e -- "$2")
-output=${3:-"$root/out/cyinstaller/linux/v0.3.5"}
+output=${3:-"$root/out/cyinstaller/linux/v0.3.6"}
 previous=${4:-}
 set -- python3 "$root/packaging/release.py" build --build "$build" --engine "$engine" --out "$output"
 if [ -n "$previous" ]; then set -- "$@" --previous "$(realpath -e -- "$previous")"; fi

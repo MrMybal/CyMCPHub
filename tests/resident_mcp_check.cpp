@@ -54,7 +54,7 @@ void check_inventory(const hub::fs::path& cli, const hub::fs::path& workspace, c
     for (const auto& connector : inventory.at("servers")) {
         if (connector.at("connection").value("url", std::string{}) != url) continue;
         require(connector.at("source") == "Local TCP", "automatic TCP discovery");
-        require(connector.at("serverName") == "CyMCPHub" && connector.at("serverVersion") == "0.7.5",
+        require(connector.at("serverName") == "CyMCPHub" && connector.at("serverVersion") == cymcp::version,
                 "inventory identifies the resident HTTP service");
         require(connector.at("status") == (requires_token ? "authentication_required" : "verified"),
                 "inventory distinguishes protected and open MCP");
@@ -77,13 +77,13 @@ void check_profile(const hub::McpAccessProfile& profile, const hub::fs::path& cl
     request.url = origin + "/.well-known/cymcp";
     const auto response = cymcp::HttpClient().perform(request, cancellation);
     const Json advertisement = {{"protocol", "mcp"}, {"path", "/mcp"}, {"name", "CyMCPHub"},
-                                {"version", "0.7.5"}, {"requiresToken", access.require_token}};
+                                {"version", cymcp::version}, {"requiresToken", access.require_token}};
     require(response.status == 200 && Json::parse(response.body) == advertisement,
             "public advertisement contains only identity and authentication metadata");
     using cymcp::LocalMcpStatus;
     const auto probe = cymcp::probe_local_mcp(url, cancellation);
     require(probe.status == (access.require_token ? LocalMcpStatus::authentication_required : LocalMcpStatus::active) &&
-                probe.name == "CyMCPHub" && probe.version == "0.7.5", "SDK probe identifies the service and its access");
+                probe.name == "CyMCPHub" && probe.version == cymcp::version, "SDK probe identifies the service and its access");
     if (access.require_token) {
         require(probe.advertised, "the SDK found the protected service through its public advertisement");
         require(rpc(url, "initialize", initialize, "", cancellation).status == 401, "missing MCP token is rejected");
@@ -93,7 +93,7 @@ void check_profile(const hub::McpAccessProfile& profile, const hub::fs::path& cl
     cymcp::McpClient client(url, access.require_token ? token : "");
     client.connect(cancellation);
     require(!client.list_tools(cancellation).empty(), "connected client lists the Hub's tools");
-    const auto scan = client.call_tool("sdk_scan", {{"path", "."}, {"includePath", false}}, cancellation);
+    const auto scan = client.call_tool("cy_tools_call", {{"name", "sdk.scan"}, {"arguments", {{"path", "."}, {"includePath", false}}}}, cancellation);
     bool sdk_found = false, cli_found = false;
     for (const auto& finding : scan.at("structuredContent").at("findings")) {
         sdk_found |= finding.at("name") == "CyMCPSDK";
@@ -101,7 +101,7 @@ void check_profile(const hub::McpAccessProfile& profile, const hub::fs::path& cl
     }
     require(sdk_found && cli_found, "SDK/CLI scan detects the actual workspace fixtures");
     const Json skill = {{"path", "SKILL.md"}};
-    const auto written = client.call_tool("mcp_import_skill", skill, cancellation);
+    const auto written = client.call_tool("cy_tools_call", {{"name", "skills.import"}, {"arguments", skill}}, cancellation);
     require(written.at("isError") == access.control_operations, "MCP policy controls skill writes");
     if (access.control_operations) {
         const auto error = Json::parse(written.at("content").at(0).at("text").get<std::string>());
@@ -114,7 +114,8 @@ void check_profile(const hub::McpAccessProfile& profile, const hub::fs::path& cl
     require(rpc(api, "initialize", initialize, "", cancellation).status == 401, "/v1 always requires authentication");
     const auto v1_init = rpc(api, "initialize", initialize, token, cancellation);
     require(v1_init.status == 200 && Json::parse(v1_init.body).contains("result"), "/v1 accepts the existing credential");
-    const auto v1_write = rpc(api, "tools/call", {{"name", "mcp_import_skill"}, {"arguments", skill}}, token, cancellation);
+    const auto v1_write = rpc(api, "tools/call", {{"name", "cy_tools_call"},
+        {"arguments", {{"name", "skills.import"}, {"arguments", skill}}}}, token, cancellation);
     require(v1_write.status == 200 && Json::parse(v1_write.body).at("result").at("isError") == false,
             "authenticated /v1 retains its write access");
 

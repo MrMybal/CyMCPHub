@@ -215,7 +215,10 @@ void run(hub::Arguments args) {
 }
 } // namespace
 
+#include "trace_session.hpp"
 int main(int argc, char** argv) {
+    hub::TraceSession trace;
+    CYMCP_INSIGHT_SCOPE("Hub/Desktop/Run");
     try {
         auto arguments = hub::parse_arguments({argv, argv + argc});
         if (arguments.help || arguments.list) {

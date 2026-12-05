@@ -1,4 +1,8 @@
-# CyMCPHub 0.3.5
+# CyMCPHub 0.3.6
+
+- Code Mode is built and enabled by default, with an embedded JavaScript interpreter and explicit opt-out.
+- The bundled documentation index is enabled by default; its agent guide and complete bilingual manual load only when requested, including from moved portable copies.
+- ToolGateway adds deferred schemas, category counts and native paginated result grep without replaying commands.
 
 - Windows/Linux installers and autonomous portable archives use explicit GitHub verification with HTTPS and SHA-256; no Ed25519 signature is claimed. Set installed sign-in startup in Settings.
 
@@ -8,7 +12,7 @@
 - Markdown previews for collected skills and an inventory filter for connectors that need attention.
 
 - Windows/Linux updates, startup confirmation and rollback use each installation’s or portable copy’s local CyInstaller engine. Linux includes .run and .deb formats without adding an APT repository.
-- CyMCPSDK 0.7.5 adds local MCP advertisements and four access profiles.
+- CyMCPSDK 0.8.0 retains local MCP advertisements, four access profiles and the Hub's existing HTTP compatibility.
 - Per-user Windows installer with Start menu integration and uninstallation.
 
 - Inventory of local HTTP and configured stdio MCP servers, grouped by connector name.

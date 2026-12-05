@@ -474,11 +474,19 @@ Arguments parse_arguments(const std::vector<std::string>& arguments) {
     auto& options = result.options;
     options.workspace = environment_path("CYMCP_HUB_WORKSPACE");
     options.extra_config = environment_path("CYMCP_HUB_CONFIG");
+    options.documentation_index = environment_path("CYMCP_HUB_DOCUMENTATION_INDEX");
+    if (options.documentation_index.empty())
+        options.documentation_index = executable_path().parent_path() / "examples" / "documentation.json";
     for (std::size_t i = 1; i < arguments.size(); ++i) {
         const auto& arg = arguments[i];
         if (arg == "--list") result.list = true;
         else if (arg == "--tray") result.tray = true;
         else if (arg == "--no-port-scan") options.scan_ports = false;
+        else if (arg == "--code-mode") options.code_mode = true;
+        else if (arg == "--no-code-mode") options.code_mode = false;
+        else if (arg == "--no-documentation") options.documentation_index.clear();
+        else if (arg == "--documentation-index" && i + 1 < arguments.size())
+            options.documentation_index = from_utf8(arguments[++i]);
         else if (arg == "--cy-updated-from" && i + 1 < arguments.size()) result.updated_from = arguments[++i];
         else if (arg == "--help" || arg == "-h") result.help = true;
         else if ((arg == "--workspace" || arg == "--config") && i + 1 < arguments.size()) {
@@ -490,6 +498,8 @@ Arguments parse_arguments(const std::vector<std::string>& arguments) {
     if (options.workspace.filename().empty() && options.workspace.has_relative_path())
         options.workspace = options.workspace.parent_path();
     if (!options.extra_config.empty()) options.extra_config = fs::absolute(options.extra_config).lexically_normal();
+    if (!options.documentation_index.empty())
+        options.documentation_index = fs::absolute(options.documentation_index).lexically_normal();
     return result;
 }
 

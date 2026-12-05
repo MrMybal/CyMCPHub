@@ -1,6 +1,6 @@
 # CyMCPHub release integration
 
-Use the common `cyinstaller.json` for both Windows x64 and Linux x64. Preserve `com.cyberalien.cymcphub`. `engine-lock.json` records the official CyInstaller release archive and binary SHA-256 values; verify them before execution. `packaging/release.py` verifies the matching native engine and refuses rehearsal builds for distribution.
+Use the common `cyinstaller.json` for both Windows x64 and Linux x64. Preserve `com.cyberalien.cymcphub`. `engine-lock.json` records the official CyInstaller 0.1.1 release archive and binary SHA-256 values; verify them before execution. `packaging/release.py` verifies the matching native engine and refuses rehearsal builds for distribution.
 
 The distribution explicitly uses `signing.mode: github`: public GitHub releases, HTTPS and SHA-256 integrity. Do not generate a key, pass `--key`, claim Ed25519/Authenticode signing, add signing Actions or bundle a GitHub token. Existing public releases through 0.3.3 used Inno Setup or legacy archives. The locally prepared 0.3.4 Ed25519 release and its public-key record in `legacy-ed25519.json` remain recovery references. Its adopted trust policy cannot be downgraded by an ordinary update; use the documented separate-directory migration with a data backup, never a receipt edit.
 

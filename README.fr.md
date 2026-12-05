@@ -12,7 +12,7 @@
     </td>
     <td width="300" align="right" valign="top">
       <p><sub>Licence de l’application</sub><br><a href="LICENSE"><strong>GPL-3.0-only</strong></a></p>
-      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.3.5</strong></a></p>
+      <p><sub>Version</sub><br><a href="VERSION.fr.md"><strong>0.3.6</strong></a></p>
       <p><strong>Windows x64 · Linux x64</strong><br><sub>Cible de compilation macOS</sub></p>
     </td>
   </tr>
@@ -45,17 +45,19 @@ Les [notes de version](VERSION.fr.md) décrivent les plateformes et les limites 
 
 Ouvrez [Documentation.html](Documentation/Documentation.html#/fr/welcome) dans votre navigateur depuis le projet ou le paquet extrait. Gardez le dossier `DocData` à côté. Dans le Hub, **Connexion IA** génère la configuration client et permet d’activer le service HTTP en arrière-plan.
 
-Les distributions Windows x64 et Ubuntu 24.04 x64 utilisent CyInstaller 0.1.0 en **mode GitHub explicite** : HTTPS et intégrité SHA-256, sans signature d’éditeur Ed25519. Choisissez le `.exe` Windows, le `.run`/`.deb` Linux ou l’archive `*-portable.zip` complète. Chaque portable possède son propre `UserData` et son updater local ; son dossier complet peut être déplacé. Réglez le démarrage à l’ouverture de session dans **Réglages** pour une installation. [Guide des mises à jour et de migration](Documentation/Documentation.html#/fr/desktop/updates). Les installations locales Ed25519 0.3.4 nécessitent la [procédure de migration distincte](Documentation/Documentation.html#/fr/desktop/trust-migration).
+Les distributions Windows x64 et Ubuntu 24.04 x64 utilisent CyInstaller 0.1.1 en **mode GitHub explicite** : HTTPS et intégrité SHA-256, sans signature d’éditeur Ed25519. Choisissez le `.exe` Windows, le `.run`/`.deb` Linux ou l’archive `*-portable.zip` complète. Chaque portable possède son propre `UserData` et son updater local ; son dossier complet peut être déplacé. Réglez le démarrage à l’ouverture de session dans **Réglages** pour une installation. [Guide des mises à jour et de migration](Documentation/Documentation.html#/fr/desktop/updates). Les installations locales Ed25519 0.3.4 nécessitent la [procédure de migration distincte](Documentation/Documentation.html#/fr/desktop/trust-migration).
 
 ## Téléchargements
 
-Les paquets 0.3.5 corrigés proposent un dossier d’installation `CyMCPHub` et permettent de choisir une autre destination. Les binaires applicatifs et la version sont inchangés. Les installations existantes conservent leur emplacement ; consultez la [procédure de changement d’emplacement](Documentation/Documentation.html#/fr/desktop/install-location).
+CyMCPHub 0.3.6 utilise CyMCPSDK 0.8.0 avec découverte à la demande, comptes par catégorie et grep natif paginé. Code Mode embarqué et l’index documentaire livré sont activés par défaut ; le contenu des documents est lu uniquement à la demande. `--no-code-mode` et `--no-documentation` les désactivent indépendamment. Voir [l’utilisation MCP](Documentation/Documentation.html#/fr/mcp/tools-example) et les [options de compilation](BUILD.md).
 
-- [Installateur Windows x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-win-x64-setup.exe)
-- [Portable Windows x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-win-x64-portable.zip)
-- [Installateur Linux x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-linux-x64-setup.run)
-- [Paquet Ubuntu 24.04 x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-linux-x64.deb)
-- [Portable Linux x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.5/CyMCPHub-0.3.5-linux-x64-portable.zip)
+Les paquets 0.3.6 contiennent des binaires recompilés et mettent à jour les installations en mode GitHub en préservant leur emplacement et leurs données. Une nouvelle installation propose `CyMCPHub` et autorise une destination personnalisée. Consultez la [procédure de changement d’emplacement](Documentation/Documentation.html#/fr/desktop/install-location) si un déplacement est nécessaire.
+
+- [Installateur Windows x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.6/CyMCPHub-0.3.6-win-x64-setup.exe)
+- [Portable Windows x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.6/CyMCPHub-0.3.6-win-x64-portable.zip)
+- [Installateur Linux x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.6/CyMCPHub-0.3.6-linux-x64-setup.run)
+- [Paquet Ubuntu 24.04 x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.6/CyMCPHub-0.3.6-linux-x64.deb)
+- [Portable Linux x64](https://github.com/MrMybal/CyMCPHub/releases/download/v0.3.6/CyMCPHub-0.3.6-linux-x64-portable.zip)
 
 ## Connecter un client IA
 
@@ -91,9 +93,13 @@ Les paquets natifs contiennent les notices de leurs composants.
 | --- | --- | --- |
 | [CyUI](https://github.com/MrMybal/CyUI) et Dear ImGui | MIT | Interface et composants natifs |
 | [CyMCPSDK](https://github.com/MrMybal/CyMCPSDK), nlohmann/json, cpp-httplib, PicoSHA2 et toml++ | MIT | MCP, assistant, JSON, HTTP et configuration |
+| [QuickJS-NG](https://github.com/quickjs-ng/quickjs) | MIT | Interpréteur embarqué de Code Mode |
+| [CyInsightLib](https://github.com/MrMybal/CyInsightLib) | MIT | Runtime partagé de traces optionnel |
+| [QuickJS-NG](https://github.com/quickjs-ng/quickjs) | MIT | Interpréteur embarqué de Code Mode |
+| [CyInsightLib](https://github.com/MrMybal/CyInsightLib) | MIT | Runtime partagé de traces optionnel |
 | MD4C | MIT | Rendu Markdown |
 | Lexilla et Scintilla | [Licence Lexilla/Scintilla](https://www.scintilla.org/License.txt) | Vues texte et code |
 | JetBrains Mono | SIL Open Font License 1.1 | Police d’interface |
 | [SDL3](https://github.com/libsdl-org/SDL) | zlib | Fenêtres, rendu et zone de notification sous Linux et macOS |
 | [CyDoc](https://github.com/MrMybal/CyDoc) | [MIT](Documentation/DocData/CyDoc.LICENSE.txt) | Générateur de documentation et lecteur hors ligne |
-| [CyInstaller](https://github.com/MrMybal/CyInstaller), CLI11, miniz et Monocypher | [MIT et notices des composants](https://github.com/MrMybal/CyMCPHub/tree/v0.3.5/.cyinstaller/licenses) | Moteur de mise à jour installé et portable ; notices incluses dans les paquets |
+| [CyInstaller](https://github.com/MrMybal/CyInstaller), CLI11, miniz et Monocypher | [MIT et notices des composants](https://github.com/MrMybal/CyMCPHub/tree/v0.3.6/.cyinstaller/licenses) | Moteur de mise à jour installé et portable ; notices incluses dans les paquets |

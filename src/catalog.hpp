@@ -37,6 +37,12 @@ struct Snapshot {
 struct Options {
     fs::path workspace, extra_config;
     bool scan_ports = true;
+#ifdef CYMCP_HAS_CODE_MODE
+    bool code_mode = true;
+#else
+    bool code_mode = false;
+#endif
+    fs::path documentation_index;
 };
 
 struct Arguments {
